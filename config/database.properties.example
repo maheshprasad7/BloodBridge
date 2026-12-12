@@ -1,0 +1,13 @@
+# Copy this file to config/database.properties (which is git-ignored)
+# or provide environment variables:
+#   BLOODBRIDGE_DB_URL
+#   BLOODBRIDGE_DB_USER
+#   BLOODBRIDGE_DB_PASSWORD
+#   BLOODBRIDGE_DB_CONNECT_TIMEOUT_SECONDS (optional, default 5)
+#
+# Never commit real database passwords to version control.
+
+db.url=jdbc:mysql://localhost:3306/bloodbridge?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+db.username=bloodbridge_user
+db.password=CHANGE_ME_LOCAL_DEV_ONLY
+db.connectTimeoutSeconds=5
