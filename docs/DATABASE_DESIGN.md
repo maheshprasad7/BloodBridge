@@ -27,9 +27,9 @@ audit_logs (standalone append-style event log referencing entity_type + entity_i
 ### 3.1 `hospitals`
 Stores registered hospitals, trauma centers, and blood banks.
 - **Primary Key**: `id` (`BIGINT UNSIGNED AUTO_INCREMENT`)
-- **Unique Keys**: `hospital_code`
-- **Geographic Fields**: `latitude` (`DECIMAL(9,6)`), `longitude` (`DECIMAL(9,6)`) with `CHECK` constraints (`-90..90`, `-180..180`) to support Haversine distance calculations in location-based matching.
-- **Lifecycle**: `is_active` flag avoids destructive deletes that would break historical foreign keys.
+- **Unique Keys**: `hospital_code`, `contact_email` (`uq_hospitals_email`, added in V2), and `(name, city, postal_code)` (`uq_hospitals_name_city_postal`, added in V2)
+- **Address & Geographic Fields**: `address` (added in V2), `city`, `state_region`, `postal_code`, `latitude` (`DECIMAL(9,6)`), `longitude` (`DECIMAL(9,6)`) with `CHECK` constraints (`-90..90`, `-180..180`) to support Haversine distance calculations in location-based matching.
+- **Lifecycle**: `is_active` flag avoids destructive deletes that would break historical foreign keys or delete existing inventory.
 
 ### 3.2 `app_users`
 Stores system operators and hospital/blood-bank staff.
@@ -51,11 +51,12 @@ Models inventory at the **individual unit** level.
 - **Unique Keys**: `unit_code`
 - **Foreign Keys**: `storage_hospital_id` -> `hospitals(id)` (`ON DELETE RESTRICT`)
 - **Key Constraints**:
-  - `CHECK (expiry_date >= collection_date)`
-- **Statuses**: `AVAILABLE`, `RESERVED`, `DISPATCHED`, `USED`, `EXPIRED`, `QUARANTINED`, `DISCARDED`.
+  - `CHECK (expiry_date >= collection_date)` (application layer further enforces strictly `expiry_date > collection_date` for new registrations)
+- **Statuses**: `AVAILABLE`, `RESERVED`, `ALLOCATED` (added in V2), `DISPATCHED`, `USED`, `EXPIRED`, `QUARANTINED`, `UNAVAILABLE` (added in V2), `DISCARDED`.
 - **Concurrency & Expiry**:
   - `version` column supports optimistic checks alongside row locks.
   - Composite index `idx_units_matching (unit_status, component, blood_group, expiry_date)` optimizes FEFO (First-Expired, First-Out) queries for eligible stock.
+  - Composite index `idx_units_hospital_group_component (storage_hospital_id, blood_group, component, unit_status)` (added in V2) optimizes filtered hospital inventory searches.
 
 ### 3.5 `blood_requests`
 Models hospital demand for a specific blood group and component.

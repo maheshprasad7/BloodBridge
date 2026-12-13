@@ -46,10 +46,16 @@ BloodBridge uses a strict layered architecture under `com.bloodbridge`:
    mysql -u root -p < database/schema.sql
    ```
 
-2. Optionally load synthetic demonstration data (no clinical compatibility rules or patient PII):
+2. Apply Stage 2 migration (`V2__hospital_and_inventory.sql`) to the `bloodbridge` database:
+   ```bash
+   mysql -u root -p bloodbridge < database/migrations/V2__hospital_and_inventory.sql
+   ```
+
+3. Optionally load synthetic demonstration data (no clinical compatibility rules or patient PII):
    ```bash
    mysql -u root -p < database/seed_demo.sql
    ```
+   *(If you run `seed_demo.sql` before `V2`, `V2` will also backfill street addresses on the demo hospitals without deleting records.)*
 
 3. Configure database credentials **outside** version control using either:
    - **Option A — External properties file:**
@@ -63,9 +69,17 @@ BloodBridge uses a strict layered architecture under `com.bloodbridge`:
 
 ## 6. Maven Build & Test Instructions
 
-Compile and run unit tests:
+Compile and run all unit tests (no database required; integration tests are skipped unless `BLOODBRIDGE_TEST_DB_URL` is set):
 ```bash
 mvn clean test
+```
+
+Run JDBC integration tests against an **isolated** test database (ensure `schema.sql` and `V2__hospital_and_inventory.sql` are applied to the test database first):
+```powershell
+$env:BLOODBRIDGE_TEST_DB_URL="jdbc:mysql://localhost:3306/bloodbridge_test?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC"
+$env:BLOODBRIDGE_TEST_DB_USER="bloodbridge_test_user"
+$env:BLOODBRIDGE_TEST_DB_PASSWORD="your_test_password"
+mvn test
 ```
 
 Package without running integration tests:
@@ -80,6 +94,8 @@ BloodBridge/
 ├── config/
 │   └── database.properties.example
 ├── database/
+│   ├── migrations/
+│   │   └── V2__hospital_and_inventory.sql
 │   ├── schema.sql
 │   └── seed_demo.sql
 ├── docs/
@@ -98,13 +114,20 @@ BloodBridge/
 │   │   │   └── repository/
 │   │   └── presentation/javafx/
 │   └── test/java/com/bloodbridge/
-│       └── infrastructure/database/
+│       ├── application/service/
+│       ├── domain/model/
+│       ├── infrastructure/
+│       │   ├── database/
+│       │   └── repository/
+│       └── testdouble/
 ├── .gitignore
+├── DEVELOPMENT_LOG.md
 ├── pom.xml
 └── README.md
 ```
 
 ## 8. Current Implementation Status
 
-- **Stage 1 (Complete):** Project foundation, architecture & database design documentation, MySQL 8+ schema and synthetic demo seed, Java 21 Maven setup, package structure, exception hierarchy, externalized `DatabaseConfig`, `JdbcConnectionFactory`, and unit tests for configuration validation.
-- **Upcoming Stages (Pending):** Domain models & enums, repositories, compatibility rule management, allocation engine, audit service, and JavaFX desktop screens.
+- **Stage 1 (Complete):** Project foundation, architecture & database design documentation, MySQL 8+ schema and synthetic demo seed, Java 21 Maven setup, package structure, exception hierarchy, externalized `DatabaseConfig`, `JdbcConnectionFactory`, and configuration unit tests.
+- **Stage 2 (Complete):** `V2__hospital_and_inventory.sql` migration, `Hospital` & `BloodUnit` domain models, `BloodGroup`/`BloodComponent`/`InventoryStatus`/`HospitalType` enums, `InventorySummary` & `InventorySearchCriteria`, `JdbcHospitalRepository` & `JdbcBloodUnitRepository`, `HospitalService` & `BloodInventoryService`, and comprehensive JUnit 5 unit tests + env-gated JDBC integration tests.
+- **Upcoming Stages (Pending):** Blood request processing, configurable compatibility rule management, allocation engine, audit service, and JavaFX desktop screens.

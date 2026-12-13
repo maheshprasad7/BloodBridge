@@ -34,19 +34,21 @@ Shared Cross-Cutting: com.bloodbridge.common.exception
 
 ### 2.1 `com.bloodbridge.domain`
 - **Subpackages**:
-  - `com.bloodbridge.domain.model`: Core business entities and value objects (e.g., `Hospital`, `BloodUnit`, `BloodRequest`, `RequestAllocation`, `CompatibilityRule`).
-  - `com.bloodbridge.domain.enums`: Strongly typed domain enumerations (`BloodGroup`, `BloodComponent`, `UnitStatus`, `RequestStatus`, `UrgencyLevel`, `AllocationStatus`, `UserRole`).
+  - `com.bloodbridge.domain.model`: Core business entities and value objects (`Hospital`, `BloodUnit`, `InventorySearchCriteria`, `InventorySummary`, plus planned request/allocation/rule models).
+  - `com.bloodbridge.domain.enums`: Strongly typed domain enumerations (`BloodGroup`, `BloodComponent`, `InventoryStatus`, `HospitalType`, plus planned request/user enums).
 - **Responsibilities**:
-  - Encapsulate state, domain invariants, and validation rules (e.g., `expiryDate >= collectionDate`, valid status transitions).
+  - Encapsulate state, domain invariants, and validation rules (e.g., `expiryDate > collectionDate`, controlled-date expiry checks, `InventoryStatus` state transitions, hospital contact/email validation).
+  - Map cleanly between Java enum names (`A_POSITIVE`, `PACKED_RED_CELLS`) and compact Stage 1 MySQL ENUM codes (`A_POS`, `PACKED_RBC`) via explicit `dbCode` mappings.
   - Remain completely independent of JDBC, SQL, and JavaFX.
 
 ### 2.2 `com.bloodbridge.application`
 - **Subpackages**:
-  - `com.bloodbridge.application.service`: Use-case orchestration (inventory operations, request submission, allocation engine, audit recording).
+  - `com.bloodbridge.application.service`: Use-case orchestration (`HospitalService`, `BloodInventoryService`, and planned request/allocation/audit services).
 - **Responsibilities**:
-  - Coordinate domain objects and repository interfaces.
-  - Define transaction boundaries for multi-step operations (e.g., reserving multiple blood units and updating a request's allocated count atomically).
-  - Never depend on JavaFX UI classes or raw `java.sql` types directly (relying on repository abstractions and a transaction runner).
+  - Coordinate domain objects and repository interfaces (`HospitalRepository`, `BloodUnitRepository`).
+  - Enforce cross-entity business rules (e.g., rejecting inventory registration for nonexistent or inactive hospitals, preventing expired or quarantined units from appearing as available, accepting an injected `Clock` for repeatable date tests).
+  - Define transaction boundaries for multi-step operations in upcoming allocation stages.
+  - Never depend on JavaFX UI classes or raw `java.sql` types directly.
 
 ### 2.3 `com.bloodbridge.infrastructure`
 - **Subpackages**:
@@ -66,7 +68,7 @@ Shared Cross-Cutting: com.bloodbridge.common.exception
 
 ### 2.5 `com.bloodbridge.common`
 - **Subpackages**:
-  - `com.bloodbridge.common.exception`: Base and domain-neutral exceptions such as `BloodBridgeException`, `ConfigurationException`, `DatabaseException`, and `ValidationException`.
+  - `com.bloodbridge.common.exception`: Base and domain-neutral exceptions such as `BloodBridgeException`, `ConfigurationException`, `DatabaseException`, `ValidationException`, `DuplicateEntityException`, `EntityNotFoundException`, `InvalidStateTransitionException`, and `BusinessRuleException`.
 - **Note on Package Refinement**: Database configuration classes live under `com.bloodbridge.infrastructure.database` rather than `common` so that JDBC and database-specific properties remain encapsulated within the infrastructure layer.
 
 ## 3. Key Engineering Decisions
