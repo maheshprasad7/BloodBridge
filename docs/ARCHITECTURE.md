@@ -63,10 +63,12 @@ Shared Cross-Cutting: com.bloodbridge.common.exception
 
 ### 2.4 `com.bloodbridge.presentation`
 - **Subpackages**:
-  - `com.bloodbridge.presentation.javafx`: JavaFX `Application` entry point, FXML views, and thin UI controllers.
+  - `com.bloodbridge.presentation.javafx`: JavaFX `Application` entry point (`BloodBridgeApp`, `BloodBridgeLauncher`), `AppContext` composition root, `AsyncTaskRunner` (daemon executor + `javafx.concurrent.Task` keeping JDBC calls off the FX Application Thread), `LoginView`, `MainShellView`, `UiComponents`, and `UiFormatters`.
+  - `com.bloodbridge.presentation.javafx.view`: Single-window workspace screens (`DashboardView`, `HospitalsView`, `InventoryView`, `RequestsView`, `MatchingAllocationView`).
 - **Responsibilities**:
-  - Render views, capture user input, and invoke `application.service` operations.
-  - **Strict rule**: Controllers must never contain SQL, JDBC calls, or allocation business logic.
+  - Render views, validate form inputs, show explicit confirmation dialogs for destructive actions, and invoke `application.service` operations asynchronously.
+  - Display clear, honest error states when the database is unreachable or when clinical eligibility rules are not configured.
+  - **Strict rule**: UI views must never contain SQL, JDBC calls, or allocation business logic.
 
 ### 2.5 `com.bloodbridge.common`
 - **Subpackages**:

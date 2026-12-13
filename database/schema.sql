@@ -259,7 +259,7 @@ CREATE TABLE IF NOT EXISTS request_allocations (
     CONSTRAINT fk_allocations_unit
         FOREIGN KEY (blood_unit_id) REFERENCES blood_units (id)
         ON DELETE RESTRICT
-        ON UPDATE CASCADE,
+        ON UPDATE RESTRICT,
     CONSTRAINT fk_allocations_rule
         FOREIGN KEY (compatibility_rule_id) REFERENCES compatibility_rules (id)
         ON DELETE RESTRICT

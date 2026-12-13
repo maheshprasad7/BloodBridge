@@ -1,5 +1,5 @@
 -- =============================================================================
--- BloodBridge — Synthetic Demonstration Seed Data (Stage 1)
+-- BloodBridge — Synthetic Demonstration Seed Data (Repeatable / Idempotent)
 --
 -- IMPORTANT SAFETY & DATA POLICY:
 --   1. All records below are 100% synthetic demonstration data.
@@ -13,25 +13,25 @@ USE bloodbridge;
 -- -----------------------------------------------------------------------------
 -- 1. Synthetic Hospitals & Blood Banks
 -- -----------------------------------------------------------------------------
-INSERT INTO hospitals (
-    id, hospital_code, name, hospital_type,
+INSERT IGNORE INTO hospitals (
+    id, hospital_code, name, hospital_type, address,
     city, state_region, postal_code, latitude, longitude,
     contact_email, contact_phone, is_active
 ) VALUES
-    (1, 'HOSP-DEMO-001', 'Northside Metro General Hospital', 'HOSPITAL',
+    (1, 'HOSP-DEMO-001', 'Northside Metro General Hospital', 'HOSPITAL', '100 Northside Medical Plaza',
      'Springfield', 'DemoState', '10001', 12.971599, 77.594566,
      'bloodcoord@northside.demo.invalid', '+1-555-0101', TRUE),
-    (2, 'BBANK-DEMO-001', 'Central Regional Blood Bank', 'BLOOD_BANK',
+    (2, 'BBANK-DEMO-001', 'Central Regional Blood Bank', 'BLOOD_BANK', '240 Central Donor Way',
      'Springfield', 'DemoState', '10002', 12.985000, 77.610000,
      'inventory@centralbb.demo.invalid', '+1-555-0102', TRUE),
-    (3, 'TRAUMA-DEMO-001', 'Eastgate Trauma & Emergency Center', 'TRAUMA_CENTER',
+    (3, 'TRAUMA-DEMO-001', 'Eastgate Trauma & Emergency Center', 'TRAUMA_CENTER', '75 Eastgate Emergency Blvd',
      'Riverdale', 'DemoState', '10045', 13.035770, 77.597022,
      'emergency@eastgate.demo.invalid', '+1-555-0103', TRUE);
 
 -- -----------------------------------------------------------------------------
 -- 2. Synthetic Users (Placeholder hashes — not real credentials)
 -- -----------------------------------------------------------------------------
-INSERT INTO app_users (
+INSERT IGNORE INTO app_users (
     id, username, email, password_hash, full_name, role, hospital_id, is_active
 ) VALUES
     (1, 'demo.coordinator', 'coordinator@bloodbridge.demo.invalid',
@@ -47,14 +47,12 @@ INSERT INTO app_users (
 -- -----------------------------------------------------------------------------
 -- 3. Compatibility Rules
 -- Intentionally left unseeded in demo data to avoid unverified clinical rules.
--- Verified rules will be imported/configured in a dedicated stage.
 -- -----------------------------------------------------------------------------
 
 -- -----------------------------------------------------------------------------
 -- 4. Synthetic Individual Blood Units
--- Uses relative dates so demonstration inventory remains meaningful over time.
 -- -----------------------------------------------------------------------------
-INSERT INTO blood_units (
+INSERT IGNORE INTO blood_units (
     id, unit_code, blood_group, component, storage_hospital_id,
     collection_date, expiry_date, unit_status, quarantine_reason, version
 ) VALUES
@@ -78,59 +76,60 @@ INSERT INTO blood_units (
      'QUARANTINED', 'Synthetic demo: pending routine quality verification', 1);
 
 -- -----------------------------------------------------------------------------
--- 5. Synthetic Blood Requests (Multi-unit, Partial Fulfillment, Cancelled)
+-- 5. Synthetic Blood Requests
 -- -----------------------------------------------------------------------------
-INSERT INTO blood_requests (
+INSERT IGNORE INTO blood_requests (
     id, request_code, requesting_hospital_id, requested_by_user_id,
     requested_blood_group, requested_component, units_requested, units_allocated,
-    urgency_level, request_status, needed_by, cancellation_reason, notes
+    urgency_level, request_status, needed_by, reason, cancellation_reason, notes
 ) VALUES
     (1, 'REQ-DEMO-0001', 1, 2,
      'O_POS', 'PACKED_RBC', 3, 1,
      'HIGH', 'PARTIALLY_FULFILLED', DATE_ADD(CURRENT_TIMESTAMP, INTERVAL 6 HOUR),
+     'Synthetic partial-fulfillment demonstration request',
      NULL, 'Synthetic partial-fulfillment demonstration request'),
     (2, 'REQ-DEMO-0002', 3, 1,
      'A_POS', 'PACKED_RBC', 2, 0,
      'CRITICAL', 'PENDING', DATE_ADD(CURRENT_TIMESTAMP, INTERVAL 2 HOUR),
+     'Synthetic pending critical request',
      NULL, 'Synthetic pending critical request'),
     (3, 'REQ-DEMO-0003', 1, 2,
      'B_NEG', 'FRESH_FROZEN_PLASMA', 2, 0,
      'STANDARD', 'CANCELLED', DATE_ADD(CURRENT_TIMESTAMP, INTERVAL 24 HOUR),
+     'Demonstrates cancellation and released unit history',
      'Synthetic demo: request withdrawn prior to dispatch',
      'Demonstrates cancellation and released unit history');
 
 -- -----------------------------------------------------------------------------
 -- 6. Synthetic Request Allocations
--- Demonstrates:
---   - Active RESERVED allocation on unit 2 (active_unit_id = 2)
---   - Historical RELEASED allocation on unit 4 (active_unit_id = NULL)
 -- -----------------------------------------------------------------------------
-INSERT INTO request_allocations (
+INSERT IGNORE INTO request_allocations (
     id, allocation_code, request_id, blood_unit_id, compatibility_rule_id,
-    allocation_status, allocated_by_user_id, distance_km,
-    allocated_at, dispatched_at, released_at, release_reason
+    allocation_status, allocated_by_user_id, allocated_by, distance_km,
+    allocated_at, dispatched_at, released_at, release_reason, notes
 ) VALUES
     (1, 'ALLOC-DEMO-0001', 1, 2, NULL,
-     'RESERVED', 1, 2.25,
-     CURRENT_TIMESTAMP, NULL, NULL, NULL),
+     'RESERVED', 1, 'demo.coordinator', 2.25,
+     CURRENT_TIMESTAMP, NULL, NULL, NULL, 'Synthetic demo seed reservation'),
     (2, 'ALLOC-DEMO-0002', 3, 4, NULL,
-     'RELEASED', 1, 7.12,
+     'RELEASED', 1, 'demo.coordinator', 7.12,
      DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 2 HOUR), NULL,
      DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 1 HOUR),
-     'Synthetic demo: request cancelled, unit returned to AVAILABLE');
+     'Synthetic demo: request cancelled, unit returned to AVAILABLE',
+     'Synthetic demo released allocation');
 
 -- -----------------------------------------------------------------------------
 -- 7. Synthetic Audit Logs
 -- -----------------------------------------------------------------------------
-INSERT INTO audit_logs (
-    entity_type, entity_id, action, actor_user_id, correlation_id,
+INSERT IGNORE INTO audit_logs (
+    id, entity_type, entity_id, action, actor_user_id, correlation_id,
     previous_state, new_state, details
 ) VALUES
-    ('BLOOD_REQUEST', 1, 'PARTIALLY_FULFILLED', 1, 'demo-corr-0001',
+    (1, 'BLOOD_REQUEST', 1, 'PARTIALLY_FULFILLED', 1, 'demo-corr-0001',
      JSON_OBJECT('request_status', 'PENDING', 'units_allocated', 0),
      JSON_OBJECT('request_status', 'PARTIALLY_FULFILLED', 'units_allocated', 1),
      'Synthetic demo seed: reserved unit BB-DEMO-UNIT-0002 for REQ-DEMO-0001'),
-    ('REQUEST_ALLOCATION', 2, 'RELEASED', 1, 'demo-corr-0002',
+    (2, 'REQUEST_ALLOCATION', 2, 'RELEASED', 1, 'demo-corr-0002',
      JSON_OBJECT('allocation_status', 'RESERVED'),
      JSON_OBJECT('allocation_status', 'RELEASED'),
      'Synthetic demo seed: released reservation after REQ-DEMO-0003 cancellation');

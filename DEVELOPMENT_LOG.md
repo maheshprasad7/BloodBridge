@@ -57,3 +57,22 @@
 - **Automated Tests & Known Limitations**:
   - Added `InMemoryBloodAllocationRepository`, `BloodMatchingServiceTest`, and transactional allocation coverage in `JdbcRepositoriesIntegrationTest`.
   - Known limitation: Matches exact `(BloodGroup, BloodComponent)` labels only when clinically validated configuration is provided; cross-group compatibility and clinical transfusion sign-off remain outside prototype scope.
+
+## Stage 5 — JavaFX Desktop User Interface
+### Implemented Capabilities
+- **Build & Launch Configuration (`pom.xml`)**:
+  - Added `javafx-maven-plugin:0.0.8` targeting `com.bloodbridge.presentation.javafx.BloodBridgeApp` (`mvn javafx:run`), plus `BloodBridgeLauncher`.
+- **Desktop Shell & Styling (`com.bloodbridge.presentation.javafx`, `styles/bloodbridge.css`)**:
+  - `AppContext`: Wires JDBC repositories and services (`HospitalService`, `BloodInventoryService`, `BloodRequestService`, `BloodMatchingService`) with safe-by-default `EligibilityRuleConfiguration.unconfigured()` and honest offline error reporting (never substitutes fake data).
+  - `AsyncTaskRunner`: Executes backend/JDBC work on daemon threads using `javafx.concurrent.Task` so the JavaFX Application Thread never blocks.
+  - `LoginView`: Demonstration operator sign-in screen (explicitly labeled non-production demo mode) with DB connectivity check/retry.
+  - `MainShellView`: Hospital operations shell with fixed dark navy sidebar, active-page highlighting, single-window center view switching, DB status indicator, sign-out, and exit.
+- **Operational Screens (`com.bloodbridge.presentation.javafx.view`)**:
+  - `DashboardView`: Live active hospitals, available units, pending/partially fulfilled counts, recent requests table, and blood-group summary table.
+  - `HospitalsView`: Search, table view, registration/edit dialog, and activate/deactivate confirmation.
+  - `InventoryView`: Multi-filter inventory view, add/edit unit dialogs, mandatory-reason quarantine, and validated status transitions.
+  - `RequestsView`: Filter/search requests, create/edit pending requests, view details, and cancel pending requests with confirmation.
+  - `MatchingAllocationView`: Select request, run `BloodMatchingService.findMatchingUnits`, inspect FEFO-sorted units & clinical eligibility notice, check units, allocate via `BloodMatchingService.allocateUnits`, and inspect allocation history.
+- **Tests & Known Limitations**:
+  - Added `UiPresentationSupportTest` covering session validation, formatters, friendly error translation, and `AppContext` offline safety.
+  - Known limitation: Interactive CRUD/matching/allocation UI flows require a live MySQL 8+ server with `schema.sql` and `V2`–`V4` applied.
