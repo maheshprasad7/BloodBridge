@@ -5,9 +5,13 @@ import com.bloodbridge.domain.enums.BloodComponent;
 import com.bloodbridge.domain.enums.BloodGroup;
 import com.bloodbridge.domain.enums.HospitalType;
 import com.bloodbridge.domain.enums.InventoryStatus;
+import com.bloodbridge.domain.enums.RequestPriority;
+import com.bloodbridge.domain.enums.RequestStatus;
+import com.bloodbridge.domain.model.BloodRequest;
 import com.bloodbridge.domain.model.BloodUnit;
 import com.bloodbridge.domain.model.Hospital;
 import com.bloodbridge.domain.model.InventorySummary;
+import com.bloodbridge.domain.model.RequestSearchCriteria;
 import com.bloodbridge.infrastructure.database.ConnectionFactory;
 import com.bloodbridge.infrastructure.database.DatabaseConfig;
 import com.bloodbridge.infrastructure.database.JdbcConnectionFactory;
@@ -40,6 +44,7 @@ class JdbcRepositoriesIntegrationTest {
     private ConnectionFactory connectionFactory;
     private JdbcHospitalRepository hospitalRepository;
     private JdbcBloodUnitRepository bloodUnitRepository;
+    private JdbcBloodRequestRepository bloodRequestRepository;
     private String testSuffix;
 
     @BeforeEach
@@ -54,6 +59,7 @@ class JdbcRepositoriesIntegrationTest {
 
         hospitalRepository = new JdbcHospitalRepository(connectionFactory);
         bloodUnitRepository = new JdbcBloodUnitRepository(connectionFactory);
+        bloodRequestRepository = new JdbcBloodRequestRepository(connectionFactory);
         testSuffix = UUID.randomUUID().toString().substring(0, 8).toUpperCase();
     }
 
@@ -63,6 +69,11 @@ class JdbcRepositoriesIntegrationTest {
             return;
         }
         try (Connection conn = connectionFactory.getConnection()) {
+            try (PreparedStatement psRequests = conn.prepareStatement(
+                    "DELETE FROM blood_requests WHERE request_code LIKE ?")) {
+                psRequests.setString(1, "IT-REQ-" + testSuffix + "%");
+                psRequests.executeUpdate();
+            }
             try (PreparedStatement psUnits = conn.prepareStatement(
                     "DELETE FROM blood_units WHERE unit_code LIKE ?")) {
                 psUnits.setString(1, "IT-UNIT-" + testSuffix + "%");
@@ -123,5 +134,32 @@ class JdbcRepositoriesIntegrationTest {
 
         InventorySummary summary = bloodUnitRepository.getInventorySummary(today);
         assertTrue(summary.totalUnits() >= 1);
+
+        BloodRequest request = new BloodRequest(
+                null,
+                "IT-REQ-" + testSuffix + "-1",
+                hospital.getId(),
+                BloodGroup.O_POSITIVE,
+                BloodComponent.PACKED_RED_CELLS,
+                3,
+                0,
+                RequestPriority.URGENT,
+                RequestStatus.PENDING,
+                "Integration request check",
+                null,
+                null,
+                null
+        );
+        BloodRequest savedRequest = bloodRequestRepository.save(request);
+        assertTrue(bloodRequestRepository.findByRequestCode(savedRequest.getRequestCode()).isPresent());
+
+        BloodRequest updatedRequest = bloodRequestRepository.updateFulfilledUnits(
+                savedRequest.getId(), 2, RequestStatus.PARTIALLY_FULFILLED
+        );
+        assertEquals(RequestStatus.PARTIALLY_FULFILLED, updatedRequest.getStatus());
+        assertEquals(1, bloodRequestRepository.search(new RequestSearchCriteria(
+                hospital.getId(), BloodGroup.O_POSITIVE, BloodComponent.PACKED_RED_CELLS,
+                RequestPriority.URGENT, RequestStatus.PARTIALLY_FULFILLED
+        )).size());
     }
 }

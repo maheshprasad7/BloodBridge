@@ -64,12 +64,13 @@ Models hospital demand for a specific blood group and component.
 - **Unique Keys**: `request_code`
 - **Foreign Keys**:
   - `requesting_hospital_id` -> `hospitals(id)`
-  - `requested_by_user_id` -> `app_users(id)`
+  - `requested_by_user_id` -> `app_users(id)` (made nullable in V3 prior to authentication)
 - **Partial Fulfillment Support**:
-  - Tracks both `units_requested` and `units_allocated`.
+  - Tracks both `units_requested` and `units_allocated` (mapped to `fulfilledUnits`).
   - `CHECK (units_requested > 0)` and `CHECK (units_allocated <= units_requested)`.
-  - Status transitions among `PENDING`, `PARTIALLY_FULFILLED`, `FULFILLED`, `CANCELLED`, and `EXPIRED`.
-- **Prioritization Index**: `idx_requests_priority (request_status, urgency_level, needed_by)`.
+  - Status transitions among `PENDING`, `PARTIALLY_FULFILLED`, `FULFILLED`, and `CANCELLED` (`EXPIRED` retained in schema ENUM for future lifecycle support).
+  - V3 adds `reason VARCHAR(500) NULL`, makes `needed_by` nullable for optional `requiredBy` deadlines, and expands `urgency_level` to support `NORMAL`, `URGENT`, and `EMERGENCY` alongside Stage 1 demo values.
+- **Indexes**: `idx_requests_priority`, `idx_requests_hospital`, plus V3 indexes `idx_requests_group_component`, `idx_requests_priority_only`, `idx_requests_status`, and `idx_requests_component`.
 - **Privacy**: Intentionally excludes patient names, MRNs, and clinical PHI.
 
 ### 3.6 `request_allocations`

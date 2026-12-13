@@ -25,3 +25,19 @@
 - **Automated Tests**:
   - Unit tests using simple in-memory test doubles (`InMemoryHospitalRepository`, `InMemoryBloodUnitRepository`) for `HospitalServiceTest`, `BloodInventoryServiceTest`, and `BloodUnitDomainTest`.
   - Isolated JDBC integration test (`JdbcRepositoriesIntegrationTest`, `@Tag("integration")`) gated by `BLOODBRIDGE_TEST_DB_URL`.
+
+## Stage 3 — Blood Request Management
+### Implemented Capabilities
+- **Database Migration (`database/migrations/V3__blood_request_management.sql`)**:
+  - Altered existing `blood_requests` table non-destructively (preserving Stage 1/2 rows and `request_allocations` foreign key): made `requested_by_user_id` and `needed_by` nullable, expanded `urgency_level` to support `NORMAL`, `URGENT`, and `EMERGENCY`, added `reason VARCHAR(500) NULL`, and added indexes for blood group, component, priority, and status.
+- **Domain Enums & Models (`com.bloodbridge.domain.*`)**:
+  - `RequestPriority` (`NORMAL`, `URGENT`, `EMERGENCY`) with Stage 1 backward-compatible `fromDbCode` mapping.
+  - `RequestStatus` (`PENDING`, `PARTIALLY_FULFILLED`, `FULFILLED`, `CANCELLED`).
+  - `BloodRequest` (mandatory field validation, quantity bounds, pending-only updates/cancellations, automatic status derivation from `fulfilledUnits`) and `RequestSearchCriteria`.
+- **JDBC Repository (`com.bloodbridge.infrastructure.repository`)**:
+  - `BloodRequestRepository` & `JdbcBloodRequestRepository` (`save`, `findById`, `findByRequestCode`, `findAll`, `findByHospital`, `search`, `update`, `updateFulfilledUnits`, `countRequestsInYear`).
+- **Application Service (`com.bloodbridge.application.service`)**:
+  - `BloodRequestService` (`createRequest`, `getRequestById`, `getRequestByCode`, `getAllRequests`, `getRequestsByHospital`, `searchRequests`, `getRequestStatus`, `updateRequest`, `cancelRequest`, and simulated pre-Stage-4 `updateFulfilledUnits`).
+- **Automated Tests & Known Limitations**:
+  - Added `InMemoryBloodRequestRepository`, `BloodRequestServiceTest`, and `blood_requests` coverage inside `JdbcRepositoriesIntegrationTest`.
+  - Known limitation: `updateFulfilledUnits` is a simulated/manual status update until Stage 4 introduces inventory allocation and compatibility matching.
