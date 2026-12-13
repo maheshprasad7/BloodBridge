@@ -46,10 +46,11 @@ BloodBridge uses a strict layered architecture under `com.bloodbridge`:
    mysql -u root -p < database/schema.sql
    ```
 
-2. Apply Stage 2 and Stage 3 migrations to the `bloodbridge` database:
+2. Apply Stage 2, Stage 3, and Stage 4 migrations to the `bloodbridge` database:
    ```bash
    mysql -u root -p bloodbridge < database/migrations/V2__hospital_and_inventory.sql
    mysql -u root -p bloodbridge < database/migrations/V3__blood_request_management.sql
+   mysql -u root -p bloodbridge < database/migrations/V4__blood_matching_and_allocation.sql
    ```
 
 3. Optionally load synthetic demonstration data (no clinical compatibility rules or patient PII):
@@ -75,7 +76,7 @@ Compile and run all unit tests (no database required; integration tests are skip
 mvn clean test
 ```
 
-Run JDBC integration tests against an **isolated** test database (ensure `schema.sql` and `V2__hospital_and_inventory.sql` are applied to the test database first):
+Run JDBC integration tests against an **isolated** test database (ensure `schema.sql` and migrations `V2`–`V4` are applied to the test database first):
 ```powershell
 $env:BLOODBRIDGE_TEST_DB_URL="jdbc:mysql://localhost:3306/bloodbridge_test?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC"
 $env:BLOODBRIDGE_TEST_DB_USER="bloodbridge_test_user"
@@ -97,7 +98,8 @@ BloodBridge/
 ├── database/
 │   ├── migrations/
 │   │   ├── V2__hospital_and_inventory.sql
-│   │   └── V3__blood_request_management.sql
+│   │   ├── V3__blood_request_management.sql
+│   │   └── V4__blood_matching_and_allocation.sql
 │   ├── schema.sql
 │   └── seed_demo.sql
 ├── docs/
@@ -133,4 +135,5 @@ BloodBridge/
 - **Stage 1 (Complete):** Project foundation, architecture & database design documentation, MySQL 8+ schema and synthetic demo seed, Java 21 Maven setup, package structure, exception hierarchy, externalized `DatabaseConfig`, `JdbcConnectionFactory`, and configuration unit tests.
 - **Stage 2 (Complete):** `V2__hospital_and_inventory.sql` migration, `Hospital` & `BloodUnit` domain models, `BloodGroup`/`BloodComponent`/`InventoryStatus`/`HospitalType` enums, `InventorySummary` & `InventorySearchCriteria`, `JdbcHospitalRepository` & `JdbcBloodUnitRepository`, `HospitalService` & `BloodInventoryService`, and comprehensive JUnit 5 unit tests + env-gated JDBC integration tests.
 - **Stage 3 (Complete):** `V3__blood_request_management.sql` migration, `BloodRequest` & `RequestSearchCriteria` models, `RequestPriority` (`NORMAL`, `URGENT`, `EMERGENCY`) & `RequestStatus` (`PENDING`, `PARTIALLY_FULFILLED`, `FULFILLED`, `CANCELLED`), `BloodRequestRepository` & `JdbcBloodRequestRepository`, `BloodRequestService` (request creation, `BR-YYYY-NNNN` code generation, filtering, pending updates/cancellations, and simulated fulfillment tracking), and JUnit 5 unit + integration tests.
-- **Upcoming Stages (Pending):** Configurable compatibility rule management, automated blood allocation engine, audit service, and JavaFX desktop screens.
+- **Stage 4 (Complete):** `V4__blood_matching_and_allocation.sql` migration, `EligibilityRuleConfiguration` (safe-by-default exact-match gate requiring clinically validated configuration), `BloodMatchResult` (FEFO earliest-expiry-first ordering), `BloodAllocation`, `BloodAllocationRepository` & `JdbcBloodAllocationRepository` (explicit JDBC transactions + conditional `AVAILABLE` updates), `BloodMatchingService` (matching & partial/full allocation), and JUnit 5 unit + integration tests.
+- **Upcoming Stages (Pending):** Audit logging service, shortage/expiry analytics, and JavaFX desktop screens.

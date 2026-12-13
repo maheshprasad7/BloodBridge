@@ -41,3 +41,19 @@
 - **Automated Tests & Known Limitations**:
   - Added `InMemoryBloodRequestRepository`, `BloodRequestServiceTest`, and `blood_requests` coverage inside `JdbcRepositoriesIntegrationTest`.
   - Known limitation: `updateFulfilledUnits` is a simulated/manual status update until Stage 4 introduces inventory allocation and compatibility matching.
+
+## Stage 4 — Basic Blood Matching & Allocation
+### Implemented Capabilities
+- **Database Migration (`database/migrations/V4__blood_matching_and_allocation.sql`)**:
+  - Altered `request_allocations` non-destructively: added `'ALLOCATED'` to `allocation_status`, updated `active_unit_id` generated column so `uq_active_unit_allocation` prevents duplicate active allocations for any `ALLOCATED` unit, added `allocated_by` (`VARCHAR(120)`), `notes` (`VARCHAR(500)`), and `idx_allocations_allocated_at`.
+- **Domain Models (`com.bloodbridge.domain.model`)**:
+  - `EligibilityRuleConfiguration`: Safe-by-default exact-match eligibility gate requiring explicitly configured, clinically validated rules; unconfigured or unverified demo configs return zero allocatable units with a clinical verification notice.
+  - `BloodMatchResult`: Immutable matching summary displaying request details, remaining required quantity, eligible unit count, FEFO-sorted `MatchedUnit` items (earliest expiry date first), and eligibility status message.
+  - `BloodAllocation`: Allocation history entity linking `requestId`, `bloodUnitId`, `allocationCode`, `allocatedAt`, `allocatedBy`, and `notes`.
+- **JDBC Repository & Transaction Handling (`com.bloodbridge.infrastructure.repository`)**:
+  - `BloodAllocationRepository` & `JdbcBloodAllocationRepository`: `allocateAtomically(...)` disables auto-commit (`setAutoCommit(false)`), executes conditional `UPDATE blood_units ... WHERE unit_status = 'AVAILABLE' AND expiry_date >= ?`, inserts `request_allocations` records, conditionally updates `blood_requests` fulfilled count & status, commits only on full success, rolls back on any error, and restores `autoCommit` in `finally`.
+- **Matching & Allocation Service (`com.bloodbridge.application.service`)**:
+  - `BloodMatchingService`: `findMatchingUnits(long requestId)` (exact blood group/component, excludes expired/quarantined/reserved/allocated/unavailable units and inactive hospitals, FEFO `Comparator` sorting) and `allocateUnits(...)` (partial & full allocation, prevents over-allocation, duplicate unit allocation, cancelled/fulfilled requests).
+- **Automated Tests & Known Limitations**:
+  - Added `InMemoryBloodAllocationRepository`, `BloodMatchingServiceTest`, and transactional allocation coverage in `JdbcRepositoriesIntegrationTest`.
+  - Known limitation: Matches exact `(BloodGroup, BloodComponent)` labels only when clinically validated configuration is provided; cross-group compatibility and clinical transfusion sign-off remain outside prototype scope.

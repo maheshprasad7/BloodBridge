@@ -34,19 +34,21 @@ Shared Cross-Cutting: com.bloodbridge.common.exception
 
 ### 2.1 `com.bloodbridge.domain`
 - **Subpackages**:
-  - `com.bloodbridge.domain.model`: Core business entities and value objects (`Hospital`, `BloodUnit`, `InventorySearchCriteria`, `InventorySummary`, `BloodRequest`, `RequestSearchCriteria`, plus planned allocation/rule models).
-  - `com.bloodbridge.domain.enums`: Strongly typed domain enumerations (`BloodGroup`, `BloodComponent`, `InventoryStatus`, `HospitalType`, `RequestPriority`, `RequestStatus`, plus planned allocation/user enums).
+  - `com.bloodbridge.domain.model`: Core business entities and value objects (`Hospital`, `BloodUnit`, `InventorySearchCriteria`, `InventorySummary`, `BloodRequest`, `RequestSearchCriteria`, `BloodMatchResult`, `BloodAllocation`, `EligibilityRuleConfiguration`).
+  - `com.bloodbridge.domain.enums`: Strongly typed domain enumerations (`BloodGroup`, `BloodComponent`, `InventoryStatus`, `HospitalType`, `RequestPriority`, `RequestStatus`).
 - **Responsibilities**:
-  - Encapsulate state, domain invariants, and validation rules (e.g., `expiryDate > collectionDate`, controlled-date expiry checks, `InventoryStatus` state transitions, hospital contact/email validation, `BloodRequest` pending-only edits/cancellations and fulfillment status derivation).
+  - Encapsulate state, domain invariants, and validation rules (e.g., `expiryDate > collectionDate`, controlled-date expiry checks, `InventoryStatus` state transitions, hospital contact/email validation, `BloodRequest` pending-only edits/cancellations and fulfillment status derivation, explicit clinical eligibility gate).
   - Map cleanly between Java enum names (`A_POSITIVE`, `PACKED_RED_CELLS`, `NORMAL`) and Stage 1 MySQL ENUM codes (`A_POS`, `PACKED_RBC`, `STANDARD`) via explicit `dbCode` mappings.
   - Remain completely independent of JDBC, SQL, and JavaFX.
 
 ### 2.2 `com.bloodbridge.application`
 - **Subpackages**:
-  - `com.bloodbridge.application.service`: Use-case orchestration (`HospitalService`, `BloodInventoryService`, `BloodRequestService`, and planned allocation/audit services).
+  - `com.bloodbridge.application.service`: Use-case orchestration (`HospitalService`, `BloodInventoryService`, `BloodRequestService`, `BloodMatchingService`).
 - **Responsibilities**:
-  - Coordinate domain objects and repository interfaces (`HospitalRepository`, `BloodUnitRepository`, `BloodRequestRepository`).
-  - Enforce cross-entity business rules (e.g., rejecting inventory or request creation for nonexistent or inactive hospitals, preventing expired or quarantined units from appearing as available, generating readable `BR-YYYY-NNNN` request codes, accepting an injected `Clock` for repeatable date tests).
+  - Coordinate domain objects and repository interfaces (`HospitalRepository`, `BloodUnitRepository`, `BloodRequestRepository`, `BloodAllocationRepository`).
+  - Enforce cross-entity business rules (active hospital checks, FEFO matching without broadening blood group/component, partial & full allocation validation, controlled `Clock` injection).
+  - Delegate multi-table atomic allocation updates to `BloodAllocationRepository.allocateAtomically(...)`.
+  - Never depend on JavaFX UI classes or raw `java.sql` types directly.
   - Define transaction boundaries for multi-step operations in upcoming allocation stages.
   - Never depend on JavaFX UI classes or raw `java.sql` types directly.
 

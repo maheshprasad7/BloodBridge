@@ -84,7 +84,8 @@ Links a `blood_request` to specific `blood_units`, preserving full allocation hi
   - `blood_unit_id` -> `blood_units(id)`
   - `compatibility_rule_id` -> `compatibility_rules(id)` (`ON DELETE RESTRICT`)
   - `allocated_by_user_id` -> `app_users(id)`
-- **Statuses**: `RESERVED`, `DISPATCHED`, `RELEASED`, `CANCELLED`.
+- **Statuses**: `ALLOCATED` (added in V4), `RESERVED`, `DISPATCHED`, `RELEASED`, `CANCELLED`.
+- **Stage 4 Additions (V4)**: Added nullable `allocated_by VARCHAR(120)` and `notes VARCHAR(500)`, indexed `allocated_at`, and updated `active_unit_id` so `'ALLOCATED'` rows are protected by `uq_active_unit_allocation`.
 
 ### 3.7 `audit_logs`
 Records immutable operational history across entities.
@@ -101,14 +102,14 @@ To enforce this at the database layer in MySQL 8+, `request_allocations` defines
 
 ```sql
 active_unit_id BIGINT UNSIGNED GENERATED ALWAYS AS (
-    IF(allocation_status IN ('RESERVED', 'DISPATCHED'), blood_unit_id, NULL)
+    IF(allocation_status IN ('ALLOCATED', 'RESERVED', 'DISPATCHED'), blood_unit_id, NULL)
 ) STORED,
 UNIQUE KEY uq_active_unit_allocation (active_unit_id)
 ```
 
 Because MySQL `UNIQUE` indexes permit multiple `NULL` values while rejecting duplicate non-`NULL` values:
 - Historical rows (`RELEASED`, `CANCELLED`) evaluate `active_unit_id` to `NULL` and are retained indefinitely.
-- Active rows (`RESERVED`, `DISPATCHED`) evaluate `active_unit_id` to `blood_unit_id`, making a second concurrent active allocation for the same unit impossible even if an application bug occurs.
+- Active rows (`ALLOCATED`, `RESERVED`, `DISPATCHED`) evaluate `active_unit_id` to `blood_unit_id`, making a second concurrent active allocation for the same unit impossible even if an application bug occurs.
 
 ## 5. Key Operational Scenarios Supported by the Schema
 

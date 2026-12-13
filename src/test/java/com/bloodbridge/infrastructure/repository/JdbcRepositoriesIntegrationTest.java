@@ -7,6 +7,7 @@ import com.bloodbridge.domain.enums.HospitalType;
 import com.bloodbridge.domain.enums.InventoryStatus;
 import com.bloodbridge.domain.enums.RequestPriority;
 import com.bloodbridge.domain.enums.RequestStatus;
+import com.bloodbridge.domain.model.BloodAllocation;
 import com.bloodbridge.domain.model.BloodRequest;
 import com.bloodbridge.domain.model.BloodUnit;
 import com.bloodbridge.domain.model.Hospital;
@@ -25,6 +26,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 
@@ -45,6 +47,7 @@ class JdbcRepositoriesIntegrationTest {
     private JdbcHospitalRepository hospitalRepository;
     private JdbcBloodUnitRepository bloodUnitRepository;
     private JdbcBloodRequestRepository bloodRequestRepository;
+    private JdbcBloodAllocationRepository bloodAllocationRepository;
     private String testSuffix;
 
     @BeforeEach
@@ -60,6 +63,7 @@ class JdbcRepositoriesIntegrationTest {
         hospitalRepository = new JdbcHospitalRepository(connectionFactory);
         bloodUnitRepository = new JdbcBloodUnitRepository(connectionFactory);
         bloodRequestRepository = new JdbcBloodRequestRepository(connectionFactory);
+        bloodAllocationRepository = new JdbcBloodAllocationRepository(connectionFactory);
         testSuffix = UUID.randomUUID().toString().substring(0, 8).toUpperCase();
     }
 
@@ -69,6 +73,11 @@ class JdbcRepositoriesIntegrationTest {
             return;
         }
         try (Connection conn = connectionFactory.getConnection()) {
+            try (PreparedStatement psAllocs = conn.prepareStatement(
+                    "DELETE FROM request_allocations WHERE allocation_code LIKE ?")) {
+                psAllocs.setString(1, "IT-ALLOC-" + testSuffix + "%");
+                psAllocs.executeUpdate();
+            }
             try (PreparedStatement psRequests = conn.prepareStatement(
                     "DELETE FROM blood_requests WHERE request_code LIKE ?")) {
                 psRequests.setString(1, "IT-REQ-" + testSuffix + "%");
@@ -161,5 +170,28 @@ class JdbcRepositoriesIntegrationTest {
                 hospital.getId(), BloodGroup.O_POSITIVE, BloodComponent.PACKED_RED_CELLS,
                 RequestPriority.URGENT, RequestStatus.PARTIALLY_FULFILLED
         )).size());
+
+        // Clear quarantine back to AVAILABLE and test transactional allocation via JDBC
+        bloodUnitRepository.updateStatus(unit.getUnitId(), InventoryStatus.AVAILABLE, null);
+        BloodUnit availableUnit = bloodUnitRepository.findByUnitId(unit.getUnitId()).orElseThrow();
+        updatedRequest.applyFulfilledUnits(3);
+        BloodAllocation alloc = new BloodAllocation(
+                "IT-ALLOC-" + testSuffix + "-1",
+                updatedRequest.getId(),
+                availableUnit.getId(),
+                availableUnit.getUnitId(),
+                LocalDateTime.now(),
+                "integration-test",
+                "Transactional JDBC allocation test"
+        );
+        List<BloodAllocation> savedAllocs = bloodAllocationRepository.allocateAtomically(
+                updatedRequest, List.of(availableUnit), List.of(alloc), today
+        );
+        assertEquals(1, savedAllocs.size());
+        assertEquals(InventoryStatus.ALLOCATED,
+                bloodUnitRepository.findByUnitId(unit.getUnitId()).orElseThrow().getStatus());
+        assertEquals(RequestStatus.FULFILLED,
+                bloodRequestRepository.findById(updatedRequest.getId()).orElseThrow().getStatus());
+        assertTrue(bloodAllocationRepository.findActiveByBloodUnitId(availableUnit.getId()).isPresent());
     }
 }
