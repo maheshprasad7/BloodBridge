@@ -2,6 +2,9 @@ package com.bloodbridge.testdouble;
 
 import com.bloodbridge.common.exception.DuplicateEntityException;
 import com.bloodbridge.common.exception.EntityNotFoundException;
+import com.bloodbridge.domain.enums.BloodComponent;
+import com.bloodbridge.domain.enums.BloodGroup;
+import com.bloodbridge.domain.enums.RequestPriority;
 import com.bloodbridge.domain.enums.RequestStatus;
 import com.bloodbridge.domain.model.BloodRequest;
 import com.bloodbridge.domain.model.RequestSearchCriteria;
@@ -79,6 +82,26 @@ public class InMemoryBloodRequestRepository implements BloodRequestRepository {
     }
 
     @Override
+    public List<BloodRequest> findPublicVerifiedActive(
+            BloodGroup bloodGroup,
+            BloodComponent component,
+            String locationCity,
+            RequestPriority priority
+    ) {
+        String cityNeedle = locationCity != null ? locationCity.trim().toLowerCase() : "";
+        return storage.values().stream()
+                .filter(BloodRequest::isPubliclyVisibleToDonors)
+                .filter(r -> bloodGroup == null || r.getBloodGroup() == bloodGroup)
+                .filter(r -> component == null || r.getComponent() == component)
+                .filter(r -> cityNeedle.isEmpty() || (r.getLocationCity() != null
+                        && r.getLocationCity().toLowerCase().contains(cityNeedle)))
+                .filter(r -> priority == null || r.getPriority() == priority)
+                .sorted(Comparator.comparing(BloodRequest::getId).reversed())
+                .map(r -> copyOf(r, r.getId(), r.getCreatedAt(), r.getUpdatedAt()))
+                .toList();
+    }
+
+    @Override
     public BloodRequest update(BloodRequest request) {
         BloodRequest existing = storage.get(request.getId());
         if (existing == null) {
@@ -98,13 +121,21 @@ public class InMemoryBloodRequestRepository implements BloodRequestRepository {
         BloodRequest updated = new BloodRequest(
                 existing.getId(),
                 existing.getRequestCode(),
+                existing.getRequestSource(),
                 existing.getHospitalId(),
+                existing.getLocationCity(),
+                existing.getSubmittedByName(),
+                existing.getSubmittedByContact(),
                 existing.getBloodGroup(),
                 existing.getComponent(),
                 existing.getRequestedUnits(),
                 fulfilledUnits,
                 existing.getPriority(),
                 newStatus,
+                existing.getVerificationStatus(),
+                existing.getVerifiedBy(),
+                existing.getVerifiedAt(),
+                existing.getVerificationNotes(),
                 existing.getReason(),
                 existing.getRequiredBy(),
                 existing.getCreatedAt(),
@@ -131,13 +162,21 @@ public class InMemoryBloodRequestRepository implements BloodRequestRepository {
         return new BloodRequest(
                 id,
                 source.getRequestCode(),
+                source.getRequestSource(),
                 source.getHospitalId(),
+                source.getLocationCity(),
+                source.getSubmittedByName(),
+                source.getSubmittedByContact(),
                 source.getBloodGroup(),
                 source.getComponent(),
                 source.getRequestedUnits(),
                 source.getFulfilledUnits(),
                 source.getPriority(),
                 source.getStatus(),
+                source.getVerificationStatus(),
+                source.getVerifiedBy(),
+                source.getVerifiedAt(),
+                source.getVerificationNotes(),
                 source.getReason(),
                 source.getRequiredBy(),
                 createdAt,

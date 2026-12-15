@@ -3,6 +3,8 @@ package com.bloodbridge.infrastructure.repository;
 import com.bloodbridge.common.exception.DuplicateEntityException;
 import com.bloodbridge.domain.enums.BloodComponent;
 import com.bloodbridge.domain.enums.BloodGroup;
+import com.bloodbridge.domain.enums.DonorAvailabilityStatus;
+import com.bloodbridge.domain.enums.DonorResponseStatus;
 import com.bloodbridge.domain.enums.HospitalType;
 import com.bloodbridge.domain.enums.InventoryStatus;
 import com.bloodbridge.domain.enums.RequestPriority;
@@ -10,6 +12,9 @@ import com.bloodbridge.domain.enums.RequestStatus;
 import com.bloodbridge.domain.model.BloodAllocation;
 import com.bloodbridge.domain.model.BloodRequest;
 import com.bloodbridge.domain.model.BloodUnit;
+import com.bloodbridge.domain.model.DonationHistoryRecord;
+import com.bloodbridge.domain.model.Donor;
+import com.bloodbridge.domain.model.DonorResponse;
 import com.bloodbridge.domain.model.Hospital;
 import com.bloodbridge.domain.model.InventorySummary;
 import com.bloodbridge.domain.model.RequestSearchCriteria;
@@ -48,6 +53,9 @@ class JdbcRepositoriesIntegrationTest {
     private JdbcBloodUnitRepository bloodUnitRepository;
     private JdbcBloodRequestRepository bloodRequestRepository;
     private JdbcBloodAllocationRepository bloodAllocationRepository;
+    private JdbcDonorRepository donorRepository;
+    private JdbcDonorResponseRepository donorResponseRepository;
+    private JdbcDonationHistoryRepository donationHistoryRepository;
     private String testSuffix;
 
     @BeforeEach
@@ -64,6 +72,9 @@ class JdbcRepositoriesIntegrationTest {
         bloodUnitRepository = new JdbcBloodUnitRepository(connectionFactory);
         bloodRequestRepository = new JdbcBloodRequestRepository(connectionFactory);
         bloodAllocationRepository = new JdbcBloodAllocationRepository(connectionFactory);
+        donorRepository = new JdbcDonorRepository(connectionFactory);
+        donorResponseRepository = new JdbcDonorResponseRepository(connectionFactory);
+        donationHistoryRepository = new JdbcDonationHistoryRepository(connectionFactory);
         testSuffix = UUID.randomUUID().toString().substring(0, 8).toUpperCase();
     }
 
@@ -73,6 +84,21 @@ class JdbcRepositoriesIntegrationTest {
             return;
         }
         try (Connection conn = connectionFactory.getConnection()) {
+            try (PreparedStatement psHist = conn.prepareStatement(
+                    "DELETE FROM donation_history WHERE donation_code LIKE ?")) {
+                psHist.setString(1, "IT-DONHIST-" + testSuffix + "%");
+                psHist.executeUpdate();
+            }
+            try (PreparedStatement psResp = conn.prepareStatement(
+                    "DELETE FROM donor_responses WHERE response_code LIKE ?")) {
+                psResp.setString(1, "IT-RESP-" + testSuffix + "%");
+                psResp.executeUpdate();
+            }
+            try (PreparedStatement psDonors = conn.prepareStatement(
+                    "DELETE FROM donors WHERE donor_code LIKE ?")) {
+                psDonors.setString(1, "IT-DON-" + testSuffix + "%");
+                psDonors.executeUpdate();
+            }
             try (PreparedStatement psAllocs = conn.prepareStatement(
                     "DELETE FROM request_allocations WHERE allocation_code LIKE ?")) {
                 psAllocs.setString(1, "IT-ALLOC-" + testSuffix + "%");
@@ -193,5 +219,79 @@ class JdbcRepositoriesIntegrationTest {
         assertEquals(RequestStatus.FULFILLED,
                 bloodRequestRepository.findById(updatedRequest.getId()).orElseThrow().getStatus());
         assertTrue(bloodAllocationRepository.findActiveByBloodUnitId(availableUnit.getId()).isPresent());
+
+        // Donor Connection JDBC round-trip (family request verification + response + donation history)
+        BloodRequest familyReq = BloodRequest.familyRequest(
+                hospital.getId(), "TestCity", "Family Submitter", "+1-555-0777",
+                BloodGroup.O_POSITIVE, BloodComponent.PACKED_RED_CELLS, 1,
+                RequestPriority.URGENT, "Family integration check", null
+        );
+        familyReq.assignRequestCodeIfMissing("IT-REQ-" + testSuffix + "-FAM");
+        BloodRequest savedFamilyReq = bloodRequestRepository.save(familyReq);
+        savedFamilyReq.verify("it-verifier", "Verified in IT", LocalDateTime.now());
+        bloodRequestRepository.update(savedFamilyReq);
+        assertFalse(bloodRequestRepository.findPublicVerifiedActive(
+                BloodGroup.O_POSITIVE, BloodComponent.PACKED_RED_CELLS, "TestCity", RequestPriority.URGENT
+        ).isEmpty());
+
+        Donor donor = donorRepository.save(new Donor(
+                "IT-DON-" + testSuffix + "-1",
+                "Integration Donor",
+                BloodGroup.O_POSITIVE,
+                "TestCity",
+                "TestState",
+                "90001",
+                "+1-555-0888",
+                "it-donor-" + testSuffix.toLowerCase() + "@bloodbridge.test",
+                DonorAvailabilityStatus.AVAILABLE,
+                true,
+                null
+        ));
+
+        DonorResponse resp = donorResponseRepository.save(new DonorResponse(
+                "IT-RESP-" + testSuffix + "-1",
+                donor.getId(),
+                savedFamilyReq.getId(),
+                true,
+                "Willing to donate",
+                LocalDateTime.now()
+        ));
+
+        // Duplicate active response must be rejected by DB uq_active_donor_request_response
+        assertThrows(DuplicateEntityException.class, () -> donorResponseRepository.save(new DonorResponse(
+                "IT-RESP-" + testSuffix + "-DUP",
+                donor.getId(),
+                savedFamilyReq.getId(),
+                true,
+                "Duplicate",
+                LocalDateTime.now()
+        )));
+
+        resp.updateByHospital(DonorResponseStatus.ACCEPTED, "it-coord", "Accepted", LocalDateTime.now());
+        DonorResponse acceptedResp = donorResponseRepository.update(resp);
+        acceptedResp.markCompleted("it-dr", "Completed cleanly", LocalDateTime.now());
+
+        DonationHistoryRecord hist = donorResponseRepository.confirmCompletedDonationAtomically(
+                acceptedResp,
+                new DonationHistoryRecord(
+                        null,
+                        "IT-DONHIST-" + testSuffix + "-1",
+                        donor.getId(),
+                        savedFamilyReq.getId(),
+                        acceptedResp.getId(),
+                        hospital.getId(),
+                        BloodGroup.O_POSITIVE,
+                        BloodComponent.PACKED_RED_CELLS,
+                        today,
+                        1,
+                        "it-dr",
+                        "Completed cleanly",
+                        null
+                )
+        );
+        assertEquals(1, donationHistoryRepository.findByDonorId(donor.getId()).size());
+        assertEquals(today, donorRepository.findById(donor.getId()).orElseThrow().getLastDonationDate());
+        assertEquals(hist.getDonationCode(),
+                donationHistoryRepository.findByHospitalId(hospital.getId()).get(0).getDonationCode());
     }
 }

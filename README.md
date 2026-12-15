@@ -43,9 +43,10 @@ Run the local PowerShell helper (prompts securely for your MySQL password withou
 .\scripts\setup-mysql.ps1
 ```
 
-Or run the repeatable SQL script manually:
+Or run the repeatable SQL scripts manually:
 ```bash
 mysql -u root -p < database/init_bloodbridge.sql
+mysql -u root -p bloodbridge < database/migrations/V5__donor_connection.sql
 mysql -u root -p < database/seed_demo.sql
 ```
 
@@ -55,11 +56,12 @@ mysql -u root -p < database/seed_demo.sql
    mysql -u root -p < database/schema.sql
    ```
 
-2. Apply Stage 2, Stage 3, and Stage 4 migrations to the `bloodbridge` database:
+2. Apply Stage 2–5 migrations to the `bloodbridge` database:
    ```bash
    mysql -u root -p bloodbridge < database/migrations/V2__hospital_and_inventory.sql
    mysql -u root -p bloodbridge < database/migrations/V3__blood_request_management.sql
    mysql -u root -p bloodbridge < database/migrations/V4__blood_matching_and_allocation.sql
+   mysql -u root -p bloodbridge < database/migrations/V5__donor_connection.sql
    ```
 
 3. Optionally load synthetic demonstration data (no clinical compatibility rules or patient PII):
@@ -116,7 +118,8 @@ BloodBridge/
 │   ├── migrations/
 │   │   ├── V2__hospital_and_inventory.sql
 │   │   ├── V3__blood_request_management.sql
-│   │   └── V4__blood_matching_and_allocation.sql
+│   │   ├── V4__blood_matching_and_allocation.sql
+│   │   └── V5__donor_connection.sql
 │   ├── schema.sql
 │   └── seed_demo.sql
 ├── docs/
@@ -157,4 +160,5 @@ BloodBridge/
 - **Stage 3 (Complete):** `V3__blood_request_management.sql` migration, `BloodRequest` & `RequestSearchCriteria` models, `RequestPriority` (`NORMAL`, `URGENT`, `EMERGENCY`) & `RequestStatus` (`PENDING`, `PARTIALLY_FULFILLED`, `FULFILLED`, `CANCELLED`), `BloodRequestRepository` & `JdbcBloodRequestRepository`, `BloodRequestService` (request creation, `BR-YYYY-NNNN` code generation, filtering, pending updates/cancellations, and simulated fulfillment tracking), and JUnit 5 unit + integration tests.
 - **Stage 4 (Complete):** `V4__blood_matching_and_allocation.sql` migration, `EligibilityRuleConfiguration` (safe-by-default exact-match gate requiring clinically validated configuration), `BloodMatchResult` (FEFO earliest-expiry-first ordering), `BloodAllocation`, `BloodAllocationRepository` & `JdbcBloodAllocationRepository` (explicit JDBC transactions + conditional `AVAILABLE` updates), `BloodMatchingService` (matching & partial/full allocation), and JUnit 5 unit + integration tests.
 - **Stage 5 (Complete):** JavaFX 21 desktop application (`BloodBridgeApp`, `LoginView`, `MainShellView`, `DashboardView`, `HospitalsView`, `InventoryView`, `RequestsView`, `MatchingAllocationView`) wired to existing services via `AppContext` and background `AsyncTaskRunner`, styled with a clinical hospital theme (`bloodbridge.css`), plus presentation unit tests.
+- **Donor Connection Extension (Complete):** `V5__donor_connection.sql` migration (`donors`, `donor_responses`, `donation_history`, and family-request verification fields on `blood_requests`), `DonorService`, `DonorConnectionService` (privacy-safe public verified requests, smart donor matching gated by validated eligibility rules, volunteer response duplicate prevention & withdrawal, consent-gated hospital coordination, and atomic completed-donation recording), plus `DonorPortalView` and `DonorCoordinationView` in JavaFX.
 - **Upcoming Stages (Pending):** Audit logging service and shortage/expiry analytics.

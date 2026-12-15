@@ -26,10 +26,14 @@ try {
     $plainPwd = [System.Runtime.InteropServices.Marshal]::PtrToStringAuto($bstr)
     $env:MYSQL_PWD = $plainPwd
 
-    Write-Host "1/4 Applying database/init_bloodbridge.sql to '$DatabaseName'..."
+    Write-Host "1/4 Applying database/init_bloodbridge.sql and V5__donor_connection.sql to '$DatabaseName'..."
     Get-Content -Raw "database\init_bloodbridge.sql" | & $MysqlExe -h $DbHost -P $Port -u $DbUser
     if ($LASTEXITCODE -ne 0) {
         throw "Failed to execute database/init_bloodbridge.sql."
+    }
+    Get-Content -Raw "database\migrations\V5__donor_connection.sql" | & $MysqlExe -h $DbHost -P $Port -u $DbUser -D $DatabaseName
+    if ($LASTEXITCODE -ne 0) {
+        throw "Failed to execute database/migrations/V5__donor_connection.sql."
     }
 
     if (-not $SkipSeed) {
@@ -61,6 +65,9 @@ UNION ALL SELECT 'compatibility_rules', COUNT(*) FROM compatibility_rules
 UNION ALL SELECT 'blood_units', COUNT(*) FROM blood_units
 UNION ALL SELECT 'blood_requests', COUNT(*) FROM blood_requests
 UNION ALL SELECT 'request_allocations', COUNT(*) FROM request_allocations
+UNION ALL SELECT 'donors', COUNT(*) FROM donors
+UNION ALL SELECT 'donor_responses', COUNT(*) FROM donor_responses
+UNION ALL SELECT 'donation_history', COUNT(*) FROM donation_history
 UNION ALL SELECT 'audit_logs', COUNT(*) FROM audit_logs;
 "@
     $verifySql | & $MysqlExe -h $DbHost -P $Port -u $DbUser -D $DatabaseName

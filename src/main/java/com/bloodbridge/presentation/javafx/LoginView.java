@@ -66,7 +66,7 @@ public final class LoginView {
 
         Label roleLabel = new Label("Demonstration Role");
         ComboBox<String> roleBox = new ComboBox<>();
-        roleBox.getItems().addAll("Coordinator", "Hospital Staff", "Blood Bank Operator");
+        roleBox.getItems().addAll("Coordinator", "Hospital Staff", "Blood Bank Operator", "Donor");
         roleBox.setValue("Coordinator");
         roleBox.setMaxWidth(Double.MAX_VALUE);
 

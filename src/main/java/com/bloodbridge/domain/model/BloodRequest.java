@@ -6,33 +6,44 @@ import com.bloodbridge.common.exception.ValidationException;
 import com.bloodbridge.domain.enums.BloodComponent;
 import com.bloodbridge.domain.enums.BloodGroup;
 import com.bloodbridge.domain.enums.RequestPriority;
+import com.bloodbridge.domain.enums.RequestSource;
 import com.bloodbridge.domain.enums.RequestStatus;
+import com.bloodbridge.domain.enums.RequestVerificationStatus;
 
 import java.time.LocalDateTime;
 import java.util.Objects;
 
 /**
- * Domain entity representing a hospital's request for blood units.
- * Enforces lifecycle, quantity, and status invariants without allocating inventory.
+ * Domain entity representing a blood request submitted either by an authorized hospital
+ * or by a patient's family (subject to hospital/coordinator verification).
  */
 public class BloodRequest {
 
     private Long id;
     private String requestCode;
+    private RequestSource requestSource;
     private Long hospitalId;
+    private String locationCity;
+    private String submittedByName;
+    private String submittedByContact;
     private BloodGroup bloodGroup;
     private BloodComponent component;
     private int requestedUnits;
     private int fulfilledUnits;
     private RequestPriority priority;
     private RequestStatus status;
+    private RequestVerificationStatus verificationStatus;
+    private String verifiedBy;
+    private LocalDateTime verifiedAt;
+    private String verificationNotes;
     private String reason;
     private LocalDateTime requiredBy;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 
     /**
-     * Creates a new blood request starting in {@link RequestStatus#PENDING} with zero fulfilled units.
+     * Creates a new hospital-originated blood request starting in {@link RequestStatus#PENDING}
+     * and {@link RequestVerificationStatus#VERIFIED}.
      */
     public BloodRequest(
             Long hospitalId,
@@ -46,13 +57,21 @@ public class BloodRequest {
         this(
                 null,
                 null,
+                RequestSource.HOSPITAL,
                 hospitalId,
+                null,
+                null,
+                null,
                 bloodGroup,
                 component,
                 requestedUnits,
                 0,
                 priority,
                 RequestStatus.PENDING,
+                RequestVerificationStatus.VERIFIED,
+                null,
+                null,
+                null,
                 reason,
                 requiredBy,
                 null,
@@ -61,7 +80,8 @@ public class BloodRequest {
     }
 
     /**
-     * Full constructor used for hydrating persisted blood requests.
+     * Backward-compatible 13-arg constructor defaulting source to {@link RequestSource#HOSPITAL}
+     * and verification status to {@link RequestVerificationStatus#VERIFIED}.
      */
     public BloodRequest(
             Long id,
@@ -78,15 +98,76 @@ public class BloodRequest {
             LocalDateTime createdAt,
             LocalDateTime updatedAt
     ) {
+        this(
+                id,
+                requestCode,
+                RequestSource.HOSPITAL,
+                hospitalId,
+                null,
+                null,
+                null,
+                bloodGroup,
+                component,
+                requestedUnits,
+                fulfilledUnits,
+                priority,
+                status,
+                RequestVerificationStatus.VERIFIED,
+                null,
+                null,
+                null,
+                reason,
+                requiredBy,
+                createdAt,
+                updatedAt
+        );
+    }
+
+    /**
+     * Full constructor used for hydrating persisted blood requests and family requests.
+     */
+    public BloodRequest(
+            Long id,
+            String requestCode,
+            RequestSource requestSource,
+            Long hospitalId,
+            String locationCity,
+            String submittedByName,
+            String submittedByContact,
+            BloodGroup bloodGroup,
+            BloodComponent component,
+            int requestedUnits,
+            int fulfilledUnits,
+            RequestPriority priority,
+            RequestStatus status,
+            RequestVerificationStatus verificationStatus,
+            String verifiedBy,
+            LocalDateTime verifiedAt,
+            String verificationNotes,
+            String reason,
+            LocalDateTime requiredBy,
+            LocalDateTime createdAt,
+            LocalDateTime updatedAt
+    ) {
         this.id = id;
         this.requestCode = trimToNull(requestCode);
+        this.requestSource = requestSource != null ? requestSource : RequestSource.HOSPITAL;
         this.hospitalId = hospitalId;
+        this.locationCity = trimToNull(locationCity);
+        this.submittedByName = trimToNull(submittedByName);
+        this.submittedByContact = trimToNull(submittedByContact);
         this.bloodGroup = bloodGroup;
         this.component = component;
         this.requestedUnits = requestedUnits;
         this.fulfilledUnits = fulfilledUnits;
         this.priority = priority;
         this.status = status != null ? status : RequestStatus.PENDING;
+        this.verificationStatus = verificationStatus != null
+                ? verificationStatus
+                : RequestVerificationStatus.VERIFIED;
+        this.verifiedBy = trimToNull(verifiedBy);
+        this.verifiedAt = verifiedAt;
+        this.verificationNotes = trimToNull(verificationNotes);
         this.reason = trimToNull(reason);
         this.requiredBy = requiredBy;
         this.createdAt = createdAt;
@@ -94,7 +175,47 @@ public class BloodRequest {
     }
 
     /**
-     * Validates all mandatory fields, quantity bounds, and initial request state.
+     * Factory method for creating a patient's family request starting in {@code PENDING_VERIFICATION}.
+     */
+    public static BloodRequest familyRequest(
+            Long hospitalId,
+            String locationCity,
+            String submittedByName,
+            String submittedByContact,
+            BloodGroup bloodGroup,
+            BloodComponent component,
+            int requestedUnits,
+            RequestPriority priority,
+            String reason,
+            LocalDateTime requiredBy
+    ) {
+        return new BloodRequest(
+                null,
+                null,
+                RequestSource.PATIENT_FAMILY,
+                hospitalId,
+                locationCity,
+                submittedByName,
+                submittedByContact,
+                bloodGroup,
+                component,
+                requestedUnits,
+                0,
+                priority,
+                RequestStatus.PENDING,
+                RequestVerificationStatus.PENDING_VERIFICATION,
+                null,
+                null,
+                null,
+                reason,
+                requiredBy,
+                null,
+                null
+        );
+    }
+
+    /**
+     * Validates all mandatory fields, quantity bounds, and source-specific requirements.
      */
     public void validate() {
         if (hospitalId == null || hospitalId <= 0) {
@@ -124,6 +245,20 @@ public class BloodRequest {
         if (requestCode != null && requestCode.length() > 40) {
             throw new ValidationException("Request code must not exceed 40 characters.");
         }
+        if (locationCity != null && locationCity.length() > 100) {
+            throw new ValidationException("Location city must not exceed 100 characters.");
+        }
+        if (requestSource == RequestSource.PATIENT_FAMILY) {
+            if (submittedByName == null || submittedByName.isBlank()) {
+                throw new ValidationException("Requester name is mandatory for family blood requests.");
+            }
+            if (submittedByContact == null || submittedByContact.isBlank()) {
+                throw new ValidationException("Requester contact information is mandatory for family blood requests.");
+            }
+            if (locationCity == null || locationCity.isBlank()) {
+                throw new ValidationException("Location city is mandatory for family blood requests.");
+            }
+        }
     }
 
     /**
@@ -137,6 +272,65 @@ public class BloodRequest {
         if (fulfilledUnits != 0) {
             throw new ValidationException("New requests must start with zero fulfilled units.");
         }
+        if (requestSource == RequestSource.PATIENT_FAMILY
+                && verificationStatus != RequestVerificationStatus.PENDING_VERIFICATION) {
+            throw new ValidationException("New family blood requests must start in PENDING_VERIFICATION status.");
+        }
+    }
+
+    public void assignLocationCityIfMissing(String city) {
+        if ((this.locationCity == null || this.locationCity.isBlank()) && city != null && !city.isBlank()) {
+            this.locationCity = city.trim();
+        }
+    }
+
+    /**
+     * Verifies a pending family/unverified request so it becomes visible on the donor dashboard.
+     */
+    public void verify(String verifierName, String notes, LocalDateTime verifiedAt) {
+        if (this.status == RequestStatus.CANCELLED) {
+            throw new InvalidStateTransitionException("Cancelled requests cannot be verified.");
+        }
+        if (this.verificationStatus != RequestVerificationStatus.PENDING_VERIFICATION) {
+            throw new InvalidStateTransitionException(
+                    "Only PENDING_VERIFICATION requests can be verified; current verification status is "
+                            + this.verificationStatus + "."
+            );
+        }
+        if (verifierName == null || verifierName.isBlank()) {
+            throw new ValidationException("Verifier name is required to verify a blood request.");
+        }
+        this.verificationStatus = RequestVerificationStatus.VERIFIED;
+        this.verifiedBy = verifierName.trim();
+        this.verifiedAt = verifiedAt != null ? verifiedAt : LocalDateTime.now();
+        this.verificationNotes = trimToNull(notes);
+    }
+
+    /**
+     * Rejects verification of a pending family request and cancels the request.
+     */
+    public void rejectVerification(String verifierName, String notes, LocalDateTime verifiedAt) {
+        if (this.verificationStatus != RequestVerificationStatus.PENDING_VERIFICATION) {
+            throw new InvalidStateTransitionException(
+                    "Only PENDING_VERIFICATION requests can be rejected; current verification status is "
+                            + this.verificationStatus + "."
+            );
+        }
+        if (verifierName == null || verifierName.isBlank()) {
+            throw new ValidationException("Verifier name is required to reject a blood request.");
+        }
+        this.verificationStatus = RequestVerificationStatus.REJECTED;
+        this.verifiedBy = verifierName.trim();
+        this.verifiedAt = verifiedAt != null ? verifiedAt : LocalDateTime.now();
+        this.verificationNotes = trimToNull(notes);
+        if (this.status == RequestStatus.PENDING) {
+            this.status = RequestStatus.CANCELLED;
+        }
+    }
+
+    public boolean isPubliclyVisibleToDonors() {
+        return verificationStatus == RequestVerificationStatus.VERIFIED
+                && (status == RequestStatus.PENDING || status == RequestStatus.PARTIALLY_FULFILLED);
     }
 
     /**
@@ -177,8 +371,7 @@ public class BloodRequest {
     }
 
     /**
-     * Updates fulfilled units (simulated/manual pre-Stage-4 update) and derives the resulting
-     * {@link RequestStatus} automatically from {@code newFulfilledUnits}.
+     * Updates fulfilled units and derives the resulting {@link RequestStatus}.
      */
     public void applyFulfilledUnits(int newFulfilledUnits) {
         if (this.status == RequestStatus.CANCELLED) {
@@ -229,8 +422,24 @@ public class BloodRequest {
         return requestCode;
     }
 
+    public RequestSource getRequestSource() {
+        return requestSource;
+    }
+
     public Long getHospitalId() {
         return hospitalId;
+    }
+
+    public String getLocationCity() {
+        return locationCity;
+    }
+
+    public String getSubmittedByName() {
+        return submittedByName;
+    }
+
+    public String getSubmittedByContact() {
+        return submittedByContact;
     }
 
     public BloodGroup getBloodGroup() {
@@ -255,6 +464,22 @@ public class BloodRequest {
 
     public RequestStatus getStatus() {
         return status;
+    }
+
+    public RequestVerificationStatus getVerificationStatus() {
+        return verificationStatus;
+    }
+
+    public String getVerifiedBy() {
+        return verifiedBy;
+    }
+
+    public LocalDateTime getVerifiedAt() {
+        return verifiedAt;
+    }
+
+    public String getVerificationNotes() {
+        return verificationNotes;
     }
 
     public String getReason() {

@@ -4,21 +4,30 @@ import com.bloodbridge.common.exception.BusinessRuleException;
 import com.bloodbridge.common.exception.DuplicateEntityException;
 import com.bloodbridge.common.exception.EntityNotFoundException;
 import com.bloodbridge.common.exception.ValidationException;
+import com.bloodbridge.domain.enums.BloodComponent;
+import com.bloodbridge.domain.enums.BloodGroup;
+import com.bloodbridge.domain.enums.RequestPriority;
+import com.bloodbridge.domain.enums.RequestSource;
 import com.bloodbridge.domain.enums.RequestStatus;
+import com.bloodbridge.domain.enums.RequestVerificationStatus;
 import com.bloodbridge.domain.model.BloodRequest;
+import com.bloodbridge.domain.model.DonorPublicRequestView;
 import com.bloodbridge.domain.model.Hospital;
 import com.bloodbridge.domain.model.RequestSearchCriteria;
 import com.bloodbridge.infrastructure.repository.BloodRequestRepository;
 import com.bloodbridge.infrastructure.repository.HospitalRepository;
 
 import java.time.Clock;
+import java.time.LocalDateTime;
 import java.time.Year;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 /**
- * Application service managing hospital blood requests, request lifecycle validation,
- * search filtering, and simulated pre-Stage-4 fulfillment tracking.
+ * Application service managing hospital and verified patient-family blood requests,
+ * lifecycle validation, search filtering, and pre-allocation fulfillment tracking.
  */
 public class BloodRequestService {
 
@@ -46,7 +55,7 @@ public class BloodRequestService {
     }
 
     /**
-     * Validates and creates a new blood request for an existing active hospital.
+     * Validates and creates a new hospital-originated blood request.
      * Generates a readable code (e.g. {@code BR-2026-0001}) when none is provided.
      */
     public BloodRequest createRequest(BloodRequest request) {
@@ -55,25 +64,85 @@ public class BloodRequestService {
         }
         request.validateForCreation();
 
-        Hospital hospital = hospitalRepository.findById(request.getHospitalId())
-                .orElseThrow(() -> new EntityNotFoundException(
-                        "Cannot create blood request: hospital not found with id=" + request.getHospitalId()
-                ));
-        if (!hospital.isActive()) {
-            throw new BusinessRuleException(
-                    "Inactive hospital (id=" + hospital.getId() + ") cannot create new blood requests."
-            );
+        Hospital hospital = requireActiveHospital(request.getHospitalId());
+        request.assignLocationCityIfMissing(hospital.getCity());
+
+        return assignCodeAndSave(request);
+    }
+
+    /**
+     * Submits a blood request on behalf of a patient's family, starting in
+     * {@link RequestVerificationStatus#PENDING_VERIFICATION} until verified by an authorized hospital.
+     */
+    public BloodRequest createFamilyRequest(BloodRequest familyRequest) {
+        if (familyRequest == null) {
+            throw new ValidationException("Family blood request must not be null.");
+        }
+        if (familyRequest.getRequestSource() != RequestSource.PATIENT_FAMILY) {
+            throw new ValidationException("Family request submission must have PATIENT_FAMILY source.");
+        }
+        familyRequest.validateForCreation();
+        requireActiveHospital(familyRequest.getHospitalId());
+
+        return assignCodeAndSave(familyRequest);
+    }
+
+    public BloodRequest verifyRequest(long requestId, String verifierName, String notes) {
+        BloodRequest existing = getRequestById(requestId);
+        existing.verify(verifierName, notes, LocalDateTime.now(clock));
+        return bloodRequestRepository.update(existing);
+    }
+
+    public BloodRequest rejectRequestVerification(long requestId, String verifierName, String notes) {
+        BloodRequest existing = getRequestById(requestId);
+        existing.rejectVerification(verifierName, notes, LocalDateTime.now(clock));
+        return bloodRequestRepository.update(existing);
+    }
+
+    /**
+     * Returns privacy-safe public views of verified, active blood requests for the Donor Dashboard.
+     */
+    public List<DonorPublicRequestView> getPublicVerifiedActiveRequests(
+            BloodGroup bloodGroup,
+            BloodComponent component,
+            String locationCity,
+            RequestPriority priority
+    ) {
+        List<BloodRequest> publicRequests = bloodRequestRepository.findPublicVerifiedActive(
+                bloodGroup, component, locationCity, priority
+        );
+        Map<Long, Hospital> hospitalMap = new HashMap<>();
+        for (Hospital hospital : hospitalRepository.findAll()) {
+            hospitalMap.put(hospital.getId(), hospital);
         }
 
-        if (request.getRequestCode() != null) {
-            if (bloodRequestRepository.findByRequestCode(request.getRequestCode()).isPresent()) {
-                throw new DuplicateEntityException("Blood request code already exists: " + request.getRequestCode());
-            }
-        } else {
-            request.assignRequestCodeIfMissing(generateNextRequestCode());
-        }
-
-        return bloodRequestRepository.save(request);
+        return publicRequests.stream()
+                .map(req -> {
+                    Hospital hospital = hospitalMap.get(req.getHospitalId());
+                    String hospitalName = hospital != null ? hospital.getName() : "#" + req.getHospitalId();
+                    String city = req.getLocationCity() != null
+                            ? req.getLocationCity()
+                            : (hospital != null ? hospital.getCity() : "-");
+                    int remaining = Math.max(0, req.getRequestedUnits() - req.getFulfilledUnits());
+                    return new DonorPublicRequestView(
+                            req.getId(),
+                            req.getRequestCode(),
+                            req.getHospitalId(),
+                            hospitalName,
+                            city,
+                            req.getBloodGroup(),
+                            req.getComponent(),
+                            req.getRequestedUnits(),
+                            req.getFulfilledUnits(),
+                            remaining,
+                            req.getPriority(),
+                            req.getStatus(),
+                            req.getRequestSource(),
+                            req.getRequiredBy(),
+                            req.getReason()
+                    );
+                })
+                .toList();
     }
 
     public BloodRequest getRequestById(long requestId) {
@@ -154,6 +223,30 @@ public class BloodRequestService {
                 existing.getFulfilledUnits(),
                 existing.getStatus()
         );
+    }
+
+    private Hospital requireActiveHospital(long hospitalId) {
+        Hospital hospital = hospitalRepository.findById(hospitalId)
+                .orElseThrow(() -> new EntityNotFoundException(
+                        "Cannot create blood request: hospital not found with id=" + hospitalId
+                ));
+        if (!hospital.isActive()) {
+            throw new BusinessRuleException(
+                    "Inactive hospital (id=" + hospital.getId() + ") cannot receive or create new blood requests."
+            );
+        }
+        return hospital;
+    }
+
+    private BloodRequest assignCodeAndSave(BloodRequest request) {
+        if (request.getRequestCode() != null) {
+            if (bloodRequestRepository.findByRequestCode(request.getRequestCode()).isPresent()) {
+                throw new DuplicateEntityException("Blood request code already exists: " + request.getRequestCode());
+            }
+        } else {
+            request.assignRequestCodeIfMissing(generateNextRequestCode());
+        }
+        return bloodRequestRepository.save(request);
     }
 
     private String generateNextRequestCode() {

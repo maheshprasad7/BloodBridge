@@ -3,7 +3,9 @@ package com.bloodbridge.presentation.javafx.view;
 import com.bloodbridge.domain.enums.BloodComponent;
 import com.bloodbridge.domain.enums.BloodGroup;
 import com.bloodbridge.domain.enums.RequestPriority;
+import com.bloodbridge.domain.enums.RequestSource;
 import com.bloodbridge.domain.enums.RequestStatus;
+import com.bloodbridge.domain.enums.RequestVerificationStatus;
 import com.bloodbridge.domain.model.BloodRequest;
 import com.bloodbridge.domain.model.Hospital;
 import com.bloodbridge.domain.model.RequestSearchCriteria;
@@ -151,6 +153,14 @@ public final class RequestsView {
         hospCol.setCellValueFactory(c -> new SimpleStringProperty(
                 hospitalNames.getOrDefault(c.getValue().getHospitalId(), "#" + c.getValue().getHospitalId())));
 
+        TableColumn<BloodRequest, String> srcCol = new TableColumn<>("Source");
+        srcCol.setCellValueFactory(c -> new SimpleStringProperty(
+                c.getValue().getRequestSource() == RequestSource.PATIENT_FAMILY ? "Family" : "Hospital"));
+
+        TableColumn<BloodRequest, String> locCol = new TableColumn<>("Location");
+        locCol.setCellValueFactory(c -> new SimpleStringProperty(
+                c.getValue().getLocationCity() != null ? c.getValue().getLocationCity() : "-"));
+
         TableColumn<BloodRequest, String> groupCol = new TableColumn<>("Group");
         groupCol.setCellValueFactory(c -> new SimpleStringProperty(
                 UiFormatters.formatBloodGroup(c.getValue().getBloodGroup())));
@@ -159,14 +169,14 @@ public final class RequestsView {
         compCol.setCellValueFactory(c -> new SimpleStringProperty(
                 UiFormatters.formatComponent(c.getValue().getComponent())));
 
-        TableColumn<BloodRequest, String> reqCol = new TableColumn<>("Requested");
+        TableColumn<BloodRequest, String> reqCol = new TableColumn<>("Req");
         reqCol.setCellValueFactory(c -> new SimpleStringProperty(String.valueOf(c.getValue().getRequestedUnits())));
 
-        TableColumn<BloodRequest, String> fulCol = new TableColumn<>("Fulfilled");
+        TableColumn<BloodRequest, String> fulCol = new TableColumn<>("Ful");
         fulCol.setCellValueFactory(c -> new SimpleStringProperty(String.valueOf(c.getValue().getFulfilledUnits())));
 
         TableColumn<BloodRequest, String> priCol = UiComponents.badgeColumn(
-                "Priority", 105,
+                "Priority", 100,
                 r -> UiFormatters.formatPriority(r.getPriority()),
                 r -> switch (r.getPriority()) {
                     case EMERGENCY -> "badge-danger";
@@ -176,7 +186,7 @@ public final class RequestsView {
         );
 
         TableColumn<BloodRequest, String> statusCol = UiComponents.badgeColumn(
-                "Status", 110,
+                "Status", 100,
                 r -> UiFormatters.formatRequestStatus(r.getStatus()),
                 r -> switch (r.getStatus()) {
                     case FULFILLED -> "badge-success";
@@ -186,12 +196,23 @@ public final class RequestsView {
                 }
         );
 
+        TableColumn<BloodRequest, String> verifyCol = UiComponents.badgeColumn(
+                "Verification", 125,
+                r -> r.getVerificationStatus().name(),
+                r -> switch (r.getVerificationStatus()) {
+                    case VERIFIED -> "badge-success";
+                    case PENDING_VERIFICATION -> "badge-warning";
+                    case REJECTED -> "badge-danger";
+                }
+        );
+
         TableColumn<BloodRequest, String> dueCol = new TableColumn<>("Required By");
         dueCol.setCellValueFactory(c -> new SimpleStringProperty(
                 UiFormatters.formatDateTime(c.getValue().getRequiredBy())));
 
         table.getColumns().setAll(List.of(
-                codeCol, hospCol, groupCol, compCol, reqCol, fulCol, priCol, statusCol, dueCol));
+                codeCol, hospCol, srcCol, locCol, groupCol, compCol,
+                reqCol, fulCol, priCol, statusCol, verifyCol, dueCol));
 
         table.getSelectionModel().selectedItemProperty().addListener((obs, oldVal, selected) ->
                 updateActionButtonStates(selected));
@@ -257,7 +278,9 @@ public final class RequestsView {
         info.setHeaderText(req.getRequestCode() + " (" + req.getStatus() + ")");
         String hospital = hospitalNames.getOrDefault(req.getHospitalId(), "#" + req.getHospitalId());
         info.setContentText(
-                "Hospital: " + hospital + "\n"
+                "Source: " + req.getRequestSource() + " (Verification: " + req.getVerificationStatus() + ")\n"
+                        + "Hospital: " + hospital + "\n"
+                        + "Location: " + (req.getLocationCity() != null ? req.getLocationCity() : "-") + "\n"
                         + "Blood Group: " + UiFormatters.formatBloodGroup(req.getBloodGroup()) + "\n"
                         + "Component: " + UiFormatters.formatComponent(req.getComponent()) + "\n"
                         + "Units: " + req.getFulfilledUnits() + " fulfilled of " + req.getRequestedUnits() + "\n"
@@ -300,10 +323,35 @@ public final class RequestsView {
         grid.setVgap(10);
         grid.setPadding(new Insets(16));
 
+        ComboBox<RequestSource> sourceBox = new ComboBox<>(
+                FXCollections.observableArrayList(RequestSource.values()));
+        sourceBox.setValue(RequestSource.HOSPITAL);
+        sourceBox.setMaxWidth(Double.MAX_VALUE);
+
         ComboBox<Hospital> hospitalBox = new ComboBox<>(FXCollections.observableArrayList(activeHospitals));
         hospitalBox.setValue(activeHospitals.get(0));
         hospitalBox.setConverter(nullableConverter("Select hospital", Hospital::getName));
         hospitalBox.setMaxWidth(Double.MAX_VALUE);
+
+        TextField cityField = new TextField(activeHospitals.get(0).getCity());
+        TextField submitterNameField = new TextField();
+        submitterNameField.setPromptText("Required for Patient Family requests");
+        TextField submitterContactField = new TextField();
+        submitterContactField.setPromptText("Phone or email (private, not shown to donors)");
+
+        hospitalBox.valueProperty().addListener((obs, o, h) -> {
+            if (h != null && (cityField.getText() == null || cityField.getText().isBlank())) {
+                cityField.setText(h.getCity());
+            }
+        });
+
+        Runnable toggleFamilyFields = () -> {
+            boolean isFamily = sourceBox.getValue() == RequestSource.PATIENT_FAMILY;
+            submitterNameField.setDisable(!isFamily);
+            submitterContactField.setDisable(!isFamily);
+        };
+        sourceBox.valueProperty().addListener((obs, o, n) -> toggleFamilyFields.run());
+        toggleFamilyFields.run();
 
         ComboBox<BloodGroup> groupBox = new ComboBox<>(FXCollections.observableArrayList(BloodGroup.values()));
         groupBox.setValue(BloodGroup.O_POSITIVE);
@@ -332,14 +380,18 @@ public final class RequestsView {
         errorLabel.setStyle("-fx-text-fill: #B91C1C; -fx-font-size: 12px;");
         errorLabel.setWrapText(true);
 
-        grid.addRow(0, new Label("Requesting Hospital *"), hospitalBox);
-        grid.addRow(1, new Label("Blood Group *"), groupBox);
-        grid.addRow(2, new Label("Component *"), compBox);
-        grid.addRow(3, new Label("Requested Units *"), unitsSpinner);
-        grid.addRow(4, new Label("Priority *"), priorityBox);
-        grid.addRow(5, new Label("Required By Date"), requiredByDate);
-        grid.addRow(6, new Label("Notes / Reason"), reasonArea);
-        grid.add(errorLabel, 0, 7, 2, 1);
+        grid.addRow(0, new Label("Request Source *"), sourceBox);
+        grid.addRow(1, new Label("Hospital *"), hospitalBox);
+        grid.addRow(2, new Label("Location City *"), cityField);
+        grid.addRow(3, new Label("Family Contact Name"), submitterNameField);
+        grid.addRow(4, new Label("Family Contact Info"), submitterContactField);
+        grid.addRow(5, new Label("Blood Group *"), groupBox);
+        grid.addRow(6, new Label("Component *"), compBox);
+        grid.addRow(7, new Label("Requested Units *"), unitsSpinner);
+        grid.addRow(8, new Label("Priority *"), priorityBox);
+        grid.addRow(9, new Label("Required By Date"), requiredByDate);
+        grid.addRow(10, new Label("Notes / Reason"), reasonArea);
+        grid.add(errorLabel, 0, 11, 2, 1);
 
         dialog.getDialogPane().setContent(grid);
 
@@ -349,14 +401,11 @@ public final class RequestsView {
                 LocalDateTime reqBy = requiredByDate.getValue() != null
                         ? LocalDateTime.of(requiredByDate.getValue(), LocalTime.of(18, 0))
                         : null;
-                BloodRequest draft = new BloodRequest(
-                        hospitalBox.getValue().getId(),
-                        groupBox.getValue(),
-                        compBox.getValue(),
-                        unitsSpinner.getValue(),
-                        priorityBox.getValue(),
-                        reasonArea.getText(),
-                        reqBy
+                BloodRequest draft = buildRequestFromDialog(
+                        sourceBox.getValue(), hospitalBox.getValue().getId(), cityField.getText(),
+                        submitterNameField.getText(), submitterContactField.getText(),
+                        groupBox.getValue(), compBox.getValue(), unitsSpinner.getValue(),
+                        priorityBox.getValue(), reasonArea.getText(), reqBy
                 );
                 draft.validateForCreation();
             } catch (RuntimeException ex) {
@@ -372,25 +421,52 @@ public final class RequestsView {
             LocalDateTime reqBy = requiredByDate.getValue() != null
                     ? LocalDateTime.of(requiredByDate.getValue(), LocalTime.of(18, 0))
                     : null;
-            return new BloodRequest(
-                    hospitalBox.getValue().getId(),
-                    groupBox.getValue(),
-                    compBox.getValue(),
-                    unitsSpinner.getValue(),
-                    priorityBox.getValue(),
-                    reasonArea.getText(),
-                    reqBy
+            return buildRequestFromDialog(
+                    sourceBox.getValue(), hospitalBox.getValue().getId(), cityField.getText(),
+                    submitterNameField.getText(), submitterContactField.getText(),
+                    groupBox.getValue(), compBox.getValue(), unitsSpinner.getValue(),
+                    priorityBox.getValue(), reasonArea.getText(), reqBy
             );
         });
 
         dialog.showAndWait().ifPresent(req -> appContext.getTaskRunner().run(
-                () -> appContext.getRequestService().createRequest(req),
+                () -> req.getRequestSource() == RequestSource.PATIENT_FAMILY
+                        ? appContext.getRequestService().createFamilyRequest(req)
+                        : appContext.getRequestService().createRequest(req),
                 saved -> {
-                    showBanner("banner-success", "Created blood request " + saved.getRequestCode() + ".", false);
+                    String extra = saved.getVerificationStatus() == RequestVerificationStatus.PENDING_VERIFICATION
+                            ? " (awaiting hospital verification)"
+                            : "";
+                    showBanner("banner-success",
+                            "Created blood request " + saved.getRequestCode() + extra + ".", false);
                     loadRequests();
                 },
                 err -> showBanner("banner-error", UiFormatters.toUserFriendlyError(err), false)
         ));
+    }
+
+    private static BloodRequest buildRequestFromDialog(
+            RequestSource source,
+            Long hospitalId,
+            String city,
+            String submitterName,
+            String submitterContact,
+            BloodGroup group,
+            BloodComponent component,
+            int units,
+            RequestPriority priority,
+            String reason,
+            LocalDateTime requiredBy
+    ) {
+        if (source == RequestSource.PATIENT_FAMILY) {
+            return BloodRequest.familyRequest(
+                    hospitalId, city, submitterName, submitterContact,
+                    group, component, units, priority, reason, requiredBy
+            );
+        }
+        BloodRequest req = new BloodRequest(hospitalId, group, component, units, priority, reason, requiredBy);
+        req.assignLocationCityIfMissing(city);
+        return req;
     }
 
     private void openEditDialog(BloodRequest existing) {

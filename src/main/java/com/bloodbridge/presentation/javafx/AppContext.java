@@ -3,6 +3,8 @@ package com.bloodbridge.presentation.javafx;
 import com.bloodbridge.application.service.BloodInventoryService;
 import com.bloodbridge.application.service.BloodMatchingService;
 import com.bloodbridge.application.service.BloodRequestService;
+import com.bloodbridge.application.service.DonorConnectionService;
+import com.bloodbridge.application.service.DonorService;
 import com.bloodbridge.application.service.HospitalService;
 import com.bloodbridge.domain.model.EligibilityRuleConfiguration;
 import com.bloodbridge.infrastructure.database.ConnectionFactory;
@@ -11,10 +13,16 @@ import com.bloodbridge.infrastructure.database.JdbcConnectionFactory;
 import com.bloodbridge.infrastructure.repository.BloodAllocationRepository;
 import com.bloodbridge.infrastructure.repository.BloodRequestRepository;
 import com.bloodbridge.infrastructure.repository.BloodUnitRepository;
+import com.bloodbridge.infrastructure.repository.DonationHistoryRepository;
+import com.bloodbridge.infrastructure.repository.DonorRepository;
+import com.bloodbridge.infrastructure.repository.DonorResponseRepository;
 import com.bloodbridge.infrastructure.repository.HospitalRepository;
 import com.bloodbridge.infrastructure.repository.JdbcBloodAllocationRepository;
 import com.bloodbridge.infrastructure.repository.JdbcBloodRequestRepository;
 import com.bloodbridge.infrastructure.repository.JdbcBloodUnitRepository;
+import com.bloodbridge.infrastructure.repository.JdbcDonationHistoryRepository;
+import com.bloodbridge.infrastructure.repository.JdbcDonorRepository;
+import com.bloodbridge.infrastructure.repository.JdbcDonorResponseRepository;
 import com.bloodbridge.infrastructure.repository.JdbcHospitalRepository;
 
 import java.time.Clock;
@@ -33,6 +41,8 @@ public final class AppContext {
     private volatile BloodInventoryService inventoryService;
     private volatile BloodRequestService requestService;
     private volatile BloodMatchingService matchingService;
+    private volatile DonorService donorService;
+    private volatile DonorConnectionService donorConnectionService;
 
     public synchronized void refreshConnection() {
         try {
@@ -44,6 +54,9 @@ public final class AppContext {
             BloodUnitRepository bloodUnitRepository = new JdbcBloodUnitRepository(connectionFactory);
             BloodRequestRepository bloodRequestRepository = new JdbcBloodRequestRepository(connectionFactory);
             BloodAllocationRepository allocationRepository = new JdbcBloodAllocationRepository(connectionFactory);
+            DonorRepository donorRepository = new JdbcDonorRepository(connectionFactory);
+            DonorResponseRepository donorResponseRepository = new JdbcDonorResponseRepository(connectionFactory);
+            DonationHistoryRepository donationHistoryRepository = new JdbcDonationHistoryRepository(connectionFactory);
 
             this.hospitalService = new HospitalService(hospitalRepository);
             this.inventoryService = new BloodInventoryService(bloodUnitRepository, hospitalRepository);
@@ -57,6 +70,16 @@ public final class AppContext {
                     EligibilityRuleConfiguration.unconfigured(),
                     Clock.systemDefaultZone()
             );
+            this.donorService = new DonorService(donorRepository);
+            this.donorConnectionService = new DonorConnectionService(
+                    donorRepository,
+                    donorResponseRepository,
+                    donationHistoryRepository,
+                    bloodRequestRepository,
+                    hospitalRepository,
+                    EligibilityRuleConfiguration.unconfigured(),
+                    Clock.systemDefaultZone()
+            );
 
             this.databaseAvailable = true;
             this.connectionErrorMessage = null;
@@ -67,6 +90,8 @@ public final class AppContext {
             this.inventoryService = null;
             this.requestService = null;
             this.matchingService = null;
+            this.donorService = null;
+            this.donorConnectionService = null;
         }
     }
 
@@ -96,6 +121,16 @@ public final class AppContext {
     public BloodMatchingService getMatchingService() {
         requireAvailable();
         return matchingService;
+    }
+
+    public DonorService getDonorService() {
+        requireAvailable();
+        return donorService;
+    }
+
+    public DonorConnectionService getDonorConnectionService() {
+        requireAvailable();
+        return donorConnectionService;
     }
 
     public AsyncTaskRunner getTaskRunner() {

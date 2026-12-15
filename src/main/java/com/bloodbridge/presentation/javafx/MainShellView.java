@@ -1,6 +1,8 @@
 package com.bloodbridge.presentation.javafx;
 
 import com.bloodbridge.presentation.javafx.view.DashboardView;
+import com.bloodbridge.presentation.javafx.view.DonorCoordinationView;
+import com.bloodbridge.presentation.javafx.view.DonorPortalView;
 import com.bloodbridge.presentation.javafx.view.HospitalsView;
 import com.bloodbridge.presentation.javafx.view.InventoryView;
 import com.bloodbridge.presentation.javafx.view.MatchingAllocationView;
@@ -31,7 +33,9 @@ public final class MainShellView {
         HOSPITALS("Hospitals"),
         INVENTORY("Blood Inventory"),
         REQUESTS("Blood Requests"),
-        MATCHING("Matching & Allocation");
+        MATCHING("Matching & Allocation"),
+        DONOR_PORTAL("Donor Portal"),
+        DONOR_COORDINATION("Donor Coordination");
 
         private final String label;
 
@@ -136,6 +140,8 @@ public final class MainShellView {
             case INVENTORY -> new InventoryView(appContext, this::refreshDbStatusLabel).build();
             case REQUESTS -> new RequestsView(appContext, this::refreshDbStatusLabel).build();
             case MATCHING -> new MatchingAllocationView(appContext, session, this::refreshDbStatusLabel).build();
+            case DONOR_PORTAL -> new DonorPortalView(appContext, this::refreshDbStatusLabel).build();
+            case DONOR_COORDINATION -> new DonorCoordinationView(appContext, session, this::refreshDbStatusLabel).build();
         };
         root.setCenter(content);
     }

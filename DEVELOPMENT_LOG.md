@@ -76,3 +76,16 @@
 - **Tests & Known Limitations**:
   - Added `UiPresentationSupportTest` covering session validation, formatters, friendly error translation, and `AppContext` offline safety.
   - Known limitation: Interactive CRUD/matching/allocation UI flows require a live MySQL 8+ server with `schema.sql` and `V2`–`V4` applied.
+
+## Donor Connection Extension
+### Implemented Capabilities
+- **Database Migration (`database/migrations/V5__donor_connection.sql`)**:
+  - Added `donors`, `donor_responses` (with `uq_active_donor_request_response` generated-column unique constraint preventing duplicate active volunteer offers), and `donation_history` (with `uq_donation_response_id`).
+  - Extended `blood_requests` non-destructively with `request_source`, `verification_status`, `location_city`, `submitted_by_name`, `submitted_by_contact`, `verified_by`, `verified_at`, and `verification_notes`.
+- **Domain & Service Layer**:
+  - Added `Donor`, `DonorResponse`, `DonorPublicRequestView`, `DonorMatchResult`, `HospitalDonorResponseView`, `DonationHistoryRecord`, and enums (`DonorAvailabilityStatus`, `RequestSource`, `RequestVerificationStatus`, `DonorResponseStatus`).
+  - Added `DonorService`, `DonorConnectionService`, and family-request verification/public-feed support in `BloodRequestService`.
+  - Preserved strict safety & privacy rules: no unvalidated clinical matching, donor contact details masked unless consent & hospital role hold, and donation history recorded only on atomic hospital confirmation of an `ACCEPTED` response.
+- **JavaFX UI**:
+  - Added `DonorPortalView` (profile management, verified request dashboard, "I'm willing to donate", response withdrawal, confirmed donation history) and `DonorCoordinationView` (family request verification queue, response coordination, completed donation confirmation, and smart donor matching).
+  - Updated `RequestsView` to display source/location/verification and support family request submissions.

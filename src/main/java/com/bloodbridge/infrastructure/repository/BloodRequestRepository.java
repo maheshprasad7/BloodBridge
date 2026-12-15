@@ -1,5 +1,8 @@
 package com.bloodbridge.infrastructure.repository;
 
+import com.bloodbridge.domain.enums.BloodComponent;
+import com.bloodbridge.domain.enums.BloodGroup;
+import com.bloodbridge.domain.enums.RequestPriority;
 import com.bloodbridge.domain.enums.RequestStatus;
 import com.bloodbridge.domain.model.BloodRequest;
 import com.bloodbridge.domain.model.RequestSearchCriteria;
@@ -23,6 +26,13 @@ public interface BloodRequestRepository {
     List<BloodRequest> findByHospital(long hospitalId);
 
     List<BloodRequest> search(RequestSearchCriteria criteria);
+
+    List<BloodRequest> findPublicVerifiedActive(
+            BloodGroup bloodGroup,
+            BloodComponent component,
+            String locationCity,
+            RequestPriority priority
+    );
 
     BloodRequest update(BloodRequest request);
 
