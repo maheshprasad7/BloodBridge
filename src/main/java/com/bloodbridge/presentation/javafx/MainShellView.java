@@ -30,12 +30,12 @@ public final class MainShellView {
 
     public enum Page {
         DASHBOARD("Dashboard"),
+        DONOR_PORTAL("Donor Portal"),
+        DONOR_COORDINATION("Donor Coordination"),
         HOSPITALS("Hospitals"),
         INVENTORY("Blood Inventory"),
         REQUESTS("Blood Requests"),
-        MATCHING("Matching & Allocation"),
-        DONOR_PORTAL("Donor Portal"),
-        DONOR_COORDINATION("Donor Coordination");
+        MATCHING("Matching & Allocation");
 
         private final String label;
 
