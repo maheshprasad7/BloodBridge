@@ -1,5 +1,8 @@
 package com.bloodbridge.presentation.javafx;
 
+import javafx.animation.Animation;
+import javafx.animation.KeyFrame;
+import javafx.animation.Timeline;
 import javafx.geometry.Pos;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
@@ -10,7 +13,9 @@ import javafx.scene.control.TableColumn;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
+import javafx.util.Duration;
 
+import java.time.LocalDateTime;
 import java.util.Optional;
 import java.util.function.Function;
 
@@ -45,6 +50,31 @@ public final class UiComponents {
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
         return spacer;
+    }
+
+    /**
+     * Creates a label showing the system's local date and time, updated every second
+     * while attached to a JavaFX Scene.
+     */
+    public static Label createLiveClockLabel(String inlineStyle) {
+        Label label = new Label(UiFormatters.formatLiveClock(LocalDateTime.now()));
+        if (inlineStyle != null && !inlineStyle.isBlank()) {
+            label.setStyle(inlineStyle);
+        }
+        Timeline timeline = new Timeline(new KeyFrame(
+                Duration.seconds(1),
+                e -> label.setText(UiFormatters.formatLiveClock(LocalDateTime.now()))
+        ));
+        timeline.setCycleCount(Animation.INDEFINITE);
+        label.sceneProperty().addListener((obs, oldScene, newScene) -> {
+            if (newScene != null) {
+                label.setText(UiFormatters.formatLiveClock(LocalDateTime.now()));
+                timeline.play();
+            } else {
+                timeline.stop();
+            }
+        });
+        return label;
     }
 
     public static boolean confirmAction(String title, String header, String content) {

@@ -3,10 +3,14 @@ package com.bloodbridge.presentation.javafx;
 import com.bloodbridge.application.service.BloodInventoryService;
 import com.bloodbridge.application.service.BloodMatchingService;
 import com.bloodbridge.application.service.BloodRequestService;
+import com.bloodbridge.application.service.DemoDataService;
 import com.bloodbridge.application.service.DonorConnectionService;
 import com.bloodbridge.application.service.DonorService;
 import com.bloodbridge.application.service.HospitalService;
+import com.bloodbridge.domain.enums.BloodComponent;
+import com.bloodbridge.domain.enums.BloodGroup;
 import com.bloodbridge.domain.model.EligibilityRuleConfiguration;
+import com.bloodbridge.domain.model.EligibilityRuleConfiguration.EligibilityRule;
 import com.bloodbridge.infrastructure.database.ConnectionFactory;
 import com.bloodbridge.infrastructure.database.DatabaseConfig;
 import com.bloodbridge.infrastructure.database.JdbcConnectionFactory;
@@ -26,6 +30,8 @@ import com.bloodbridge.infrastructure.repository.JdbcDonorResponseRepository;
 import com.bloodbridge.infrastructure.repository.JdbcHospitalRepository;
 
 import java.time.Clock;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Lightweight composition root wiring existing repositories and services for the JavaFX desktop UI.
@@ -43,6 +49,7 @@ public final class AppContext {
     private volatile BloodMatchingService matchingService;
     private volatile DonorService donorService;
     private volatile DonorConnectionService donorConnectionService;
+    private volatile DemoDataService demoDataService;
 
     public synchronized void refreshConnection() {
         try {
@@ -61,13 +68,15 @@ public final class AppContext {
             this.hospitalService = new HospitalService(hospitalRepository);
             this.inventoryService = new BloodInventoryService(bloodUnitRepository, hospitalRepository);
             this.requestService = new BloodRequestService(bloodRequestRepository, hospitalRepository);
-            // Safe-by-default: clinical eligibility rules must be explicitly configured/validated.
+            // Academic non-clinical demo mode: permits exact blood-group/component label matching
+            // ONLY (no cross-group assumptions) and displays mandatory unverified-demo warnings.
+            EligibilityRuleConfiguration demoExactLabelConfig = buildNonClinicalDemoConfig();
             this.matchingService = new BloodMatchingService(
                     bloodRequestRepository,
                     bloodUnitRepository,
                     hospitalRepository,
                     allocationRepository,
-                    EligibilityRuleConfiguration.unconfigured(),
+                    demoExactLabelConfig,
                     Clock.systemDefaultZone()
             );
             this.donorService = new DonorService(donorRepository);
@@ -77,7 +86,18 @@ public final class AppContext {
                     donationHistoryRepository,
                     bloodRequestRepository,
                     hospitalRepository,
-                    EligibilityRuleConfiguration.unconfigured(),
+                    demoExactLabelConfig,
+                    Clock.systemDefaultZone()
+            );
+            this.demoDataService = new DemoDataService(
+                    hospitalRepository,
+                    this.hospitalService,
+                    donorRepository,
+                    this.donorService,
+                    bloodRequestRepository,
+                    this.requestService,
+                    donorResponseRepository,
+                    this.donorConnectionService,
                     Clock.systemDefaultZone()
             );
 
@@ -92,6 +112,7 @@ public final class AppContext {
             this.matchingService = null;
             this.donorService = null;
             this.donorConnectionService = null;
+            this.demoDataService = null;
         }
     }
 
@@ -131,6 +152,30 @@ public final class AppContext {
     public DonorConnectionService getDonorConnectionService() {
         requireAvailable();
         return donorConnectionService;
+    }
+
+    public DemoDataService getDemoDataService() {
+        requireAvailable();
+        return demoDataService;
+    }
+
+    /**
+     * Builds an explicitly non-clinical exact-label match configuration for UI demonstration.
+     * Never infers cross-group compatibility; every match displays an unverified-demo warning.
+     */
+    private static EligibilityRuleConfiguration buildNonClinicalDemoConfig() {
+        List<EligibilityRule> rules = new ArrayList<>();
+        for (BloodGroup group : BloodGroup.values()) {
+            for (BloodComponent component : BloodComponent.values()) {
+                rules.add(new EligibilityRule(
+                        group,
+                        component,
+                        false,
+                        "UNVERIFIED-DEMO-EXACT-MATCH-ONLY"
+                ));
+            }
+        }
+        return EligibilityRuleConfiguration.unverifiedDemoConfiguration(rules, true);
     }
 
     public AsyncTaskRunner getTaskRunner() {

@@ -349,6 +349,14 @@ public final class RequestsView {
             boolean isFamily = sourceBox.getValue() == RequestSource.PATIENT_FAMILY;
             submitterNameField.setDisable(!isFamily);
             submitterContactField.setDisable(!isFamily);
+            if (isFamily) {
+                if (submitterNameField.getText() == null || submitterNameField.getText().isBlank()) {
+                    submitterNameField.setText("Ramesh Rao [ACADEMIC DEMO Family]");
+                }
+                if (submitterContactField.getText() == null || submitterContactField.getText().isBlank()) {
+                    submitterContactField.setText("+91-90000-00799");
+                }
+            }
         };
         sourceBox.valueProperty().addListener((obs, o, n) -> toggleFamilyFields.run());
         toggleFamilyFields.run();
@@ -372,7 +380,7 @@ public final class RequestsView {
         priorityBox.setMaxWidth(Double.MAX_VALUE);
 
         DatePicker requiredByDate = new DatePicker(LocalDate.now().plusDays(1));
-        TextArea reasonArea = new TextArea();
+        TextArea reasonArea = new TextArea("[ACADEMIC DEMO] Synthetic demonstration blood request");
         reasonArea.setPromptText("Optional clinical/operational notes (no patient PII)");
         reasonArea.setPrefRowCount(2);
 
@@ -399,7 +407,7 @@ public final class RequestsView {
         okBtn.addEventFilter(javafx.event.ActionEvent.ACTION, event -> {
             try {
                 LocalDateTime reqBy = requiredByDate.getValue() != null
-                        ? LocalDateTime.of(requiredByDate.getValue(), LocalTime.of(18, 0))
+                        ? LocalDateTime.of(requiredByDate.getValue(), LocalTime.now().withSecond(0).withNano(0))
                         : null;
                 BloodRequest draft = buildRequestFromDialog(
                         sourceBox.getValue(), hospitalBox.getValue().getId(), cityField.getText(),
@@ -419,7 +427,7 @@ public final class RequestsView {
                 return null;
             }
             LocalDateTime reqBy = requiredByDate.getValue() != null
-                    ? LocalDateTime.of(requiredByDate.getValue(), LocalTime.of(18, 0))
+                    ? LocalDateTime.of(requiredByDate.getValue(), LocalTime.now().withSecond(0).withNano(0))
                     : null;
             return buildRequestFromDialog(
                     sourceBox.getValue(), hospitalBox.getValue().getId(), cityField.getText(),
@@ -515,7 +523,7 @@ public final class RequestsView {
                 return null;
             }
             LocalDateTime reqBy = requiredByDate.getValue() != null
-                    ? LocalDateTime.of(requiredByDate.getValue(), LocalTime.of(18, 0))
+                    ? LocalDateTime.of(requiredByDate.getValue(), LocalTime.now().withSecond(0).withNano(0))
                     : null;
             existing.updateDetails(
                     groupBox.getValue(),

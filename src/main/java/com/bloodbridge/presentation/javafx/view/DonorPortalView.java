@@ -85,6 +85,10 @@ public final class DonorPortalView {
         Label title = new Label("Donor Portal");
         title.getStyleClass().add("page-title");
 
+        Button loadDemoBtn = new Button("Load Demo Data");
+        loadDemoBtn.getStyleClass().add("secondary-button");
+        loadDemoBtn.setOnAction(e -> loadDemoData());
+
         Button registerBtn = new Button("+ Register Donor");
         registerBtn.getStyleClass().add("primary-button");
         registerBtn.setOnAction(e -> openDonorDialog(null));
@@ -98,7 +102,7 @@ public final class DonorPortalView {
             }
         });
 
-        HBox header = new HBox(12, title, UiComponents.horizontalSpacer(), editProfileBtn, registerBtn);
+        HBox header = new HBox(12, title, UiComponents.horizontalSpacer(), loadDemoBtn, editProfileBtn, registerBtn);
         header.setAlignment(Pos.CENTER_LEFT);
 
         donorSelector.setPrefWidth(340);
@@ -398,10 +402,49 @@ public final class DonorPortalView {
                                 .filter(d -> d.getId().equals(previousDonorId))
                                 .findFirst()
                                 .ifPresent(donorSelector::setValue);
-                    } else if (!snapshot.donors().isEmpty()) {
-                        donorSelector.setValue(snapshot.donors().get(0));
+                    }
+                    if (donorSelector.getValue() == null && !snapshot.donors().isEmpty()) {
+                        Donor preferred = snapshot.donors().stream()
+                                .filter(d -> "DON-DEMO-0001".equals(d.getDonorCode()))
+                                .findFirst()
+                                .orElseGet(() -> snapshot.donors().stream()
+                                        .filter(d -> d.getAvailabilityStatus() == DonorAvailabilityStatus.AVAILABLE)
+                                        .findFirst()
+                                        .orElse(snapshot.donors().get(0)));
+                        donorSelector.setValue(preferred);
                     }
                     requestsTable.setItems(FXCollections.observableArrayList(snapshot.publicRequests()));
+                    if (!snapshot.publicRequests().isEmpty()
+                            && requestsTable.getSelectionModel().getSelectedItem() == null) {
+                        requestsTable.getSelectionModel().selectFirst();
+                    }
+                    volunteerBtn.setDisable(donorSelector.getValue() == null
+                            || requestsTable.getSelectionModel().getSelectedItem() == null);
+                },
+                err -> showBanner("banner-error", UiFormatters.toUserFriendlyError(err), false)
+        );
+    }
+
+    private void loadDemoData() {
+        if (!appContext.isDatabaseAvailable()) {
+            showBanner("banner-error", appContext.getConnectionErrorMessage(), true);
+            return;
+        }
+        appContext.getTaskRunner().run(
+                () -> appContext.getDemoDataService().loadDemoData(),
+                result -> {
+                    loadInitialData();
+                    onStatusChanged.run();
+                    if (result.totalCreated() == 0) {
+                        showBanner("banner-info",
+                                "Demo dataset is already loaded (no duplicate records created).", false);
+                    } else {
+                        showBanner("banner-success",
+                                String.format("Loaded demo data: %d hospital(s), %d donor(s), %d request(s), %d response(s).",
+                                        result.hospitalsCreated(), result.donorsCreated(),
+                                        result.requestsCreated(), result.responsesCreated()),
+                                false);
+                    }
                 },
                 err -> showBanner("banner-error", UiFormatters.toUserFriendlyError(err), false)
         );
@@ -419,7 +462,14 @@ public final class DonorPortalView {
                         cityFilter.getText(),
                         priorityFilter.getValue()
                 ),
-                rows -> requestsTable.setItems(FXCollections.observableArrayList(rows)),
+                rows -> {
+                    requestsTable.setItems(FXCollections.observableArrayList(rows));
+                    if (!rows.isEmpty() && requestsTable.getSelectionModel().getSelectedItem() == null) {
+                        requestsTable.getSelectionModel().selectFirst();
+                    }
+                    volunteerBtn.setDisable(donorSelector.getValue() == null
+                            || requestsTable.getSelectionModel().getSelectedItem() == null);
+                },
                 err -> showBanner("banner-error", UiFormatters.toUserFriendlyError(err), false)
         );
     }
@@ -475,17 +525,19 @@ public final class DonorPortalView {
         grid.setVgap(10);
         grid.setPadding(new Insets(16));
 
-        TextField nameField = new TextField(editing ? existing.getFullName() : "");
+        String demoTag = String.format("%04d", Math.abs(System.currentTimeMillis() % 10000));
+        TextField nameField = new TextField(editing ? existing.getFullName() : "Kiran Demo " + demoTag);
         ComboBox<BloodGroup> groupBox = new ComboBox<>(FXCollections.observableArrayList(BloodGroup.values()));
         groupBox.setValue(editing ? existing.getBloodGroup() : BloodGroup.O_POSITIVE);
         groupBox.setConverter(nullableConverter("Select group", UiFormatters::formatBloodGroup));
         groupBox.setMaxWidth(Double.MAX_VALUE);
 
-        TextField cityField = new TextField(editing ? existing.getCity() : "");
-        TextField stateField = new TextField(editing ? existing.getState() : "");
-        TextField postalField = new TextField(editing ? existing.getPostalCode() : "");
-        TextField phoneField = new TextField(editing ? existing.getContactNumber() : "");
-        TextField emailField = new TextField(editing ? existing.getEmail() : "");
+        TextField cityField = new TextField(editing ? existing.getCity() : "Mysuru");
+        TextField stateField = new TextField(editing ? existing.getState() : "Karnataka");
+        TextField postalField = new TextField(editing ? existing.getPostalCode() : "570001");
+        TextField phoneField = new TextField(editing ? existing.getContactNumber() : "+91-90000-" + demoTag);
+        TextField emailField = new TextField(
+                editing ? existing.getEmail() : "donor." + demoTag + "@demo.bloodbridge.invalid");
         ComboBox<DonorAvailabilityStatus> availBox = new ComboBox<>(
                 FXCollections.observableArrayList(DonorAvailabilityStatus.values()));
         availBox.setValue(editing ? existing.getAvailabilityStatus() : DonorAvailabilityStatus.AVAILABLE);
@@ -494,7 +546,9 @@ public final class DonorPortalView {
         CheckBox consentCheck = new CheckBox("Consent to share my contact details with authorized hospitals");
         consentCheck.setSelected(!editing || existing.isConsentToShareContact());
 
-        TextField notesField = new TextField(editing && existing.getNotes() != null ? existing.getNotes() : "");
+        TextField notesField = new TextField(
+                editing && existing.getNotes() != null ? existing.getNotes()
+                        : (editing ? "" : "[ACADEMIC DEMO] Fictional donor profile"));
         Label errorLabel = new Label();
         errorLabel.setStyle("-fx-text-fill: #B91C1C; -fx-font-size: 12px;");
         errorLabel.setWrapText(true);

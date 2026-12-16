@@ -166,6 +166,22 @@ public class JdbcDonorResponseRepository implements DonorResponseRepository {
     }
 
     @Override
+    public List<DonorResponse> findAll() {
+        String sql = BASE_SELECT + " ORDER BY responded_at DESC, id DESC";
+        try (Connection connection = connectionFactory.getConnection();
+             PreparedStatement ps = connection.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+            List<DonorResponse> list = new ArrayList<>();
+            while (rs.next()) {
+                list.add(mapRow(rs));
+            }
+            return list;
+        } catch (SQLException ex) {
+            throw new DatabaseException("Failed to load donor responses", ex);
+        }
+    }
+
+    @Override
     public DonorResponse update(DonorResponse response) {
         Objects.requireNonNull(response, "DonorResponse must not be null");
         try (Connection connection = connectionFactory.getConnection();

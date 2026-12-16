@@ -21,6 +21,8 @@ public interface DonorResponseRepository {
 
     List<DonorResponse> findByRequestId(long requestId);
 
+    List<DonorResponse> findAll();
+
     DonorResponse update(DonorResponse response);
 
     /**

@@ -30,11 +30,11 @@ public final class MainShellView {
 
     public enum Page {
         DASHBOARD("Dashboard"),
-        DONOR_PORTAL("Donor Portal"),
-        DONOR_COORDINATION("Donor Coordination"),
         HOSPITALS("Hospitals"),
         INVENTORY("Blood Inventory"),
         REQUESTS("Blood Requests"),
+        DONOR_PORTAL("Donor Portal"),
+        DONOR_COORDINATION("Donor Coordination"),
         MATCHING("Matching & Allocation");
 
         private final String label;
@@ -103,6 +103,7 @@ public final class MainShellView {
         operatorName.getStyleClass().add("sidebar-operator-name");
         Label operatorRole = new Label(session.getRoleLabel() + " (Demo)");
         operatorRole.getStyleClass().add("sidebar-operator-role");
+        Label liveClockLabel = UiComponents.createLiveClockLabel("-fx-text-fill: #CBD5E1; -fx-font-size: 11px;");
         refreshDbStatusLabel();
 
         Button logoutBtn = new Button("Sign Out");
@@ -119,7 +120,7 @@ public final class MainShellView {
         HBox.setHgrow(logoutBtn, Priority.ALWAYS);
         HBox.setHgrow(exitBtn, Priority.ALWAYS);
 
-        footer.getChildren().addAll(operatorName, operatorRole, dbStatusLabel, footerActions);
+        footer.getChildren().addAll(operatorName, operatorRole, liveClockLabel, dbStatusLabel, footerActions);
 
         sidebar.getChildren().addAll(navContainer, spacer, footer);
         return sidebar;

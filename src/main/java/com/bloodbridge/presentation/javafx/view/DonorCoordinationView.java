@@ -19,6 +19,7 @@ import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.DatePicker;
 import javafx.scene.control.Dialog;
@@ -60,6 +61,7 @@ public final class DonorCoordinationView {
 
     // Coordination & Matching tab
     private final ComboBox<BloodRequest> requestSelector = new ComboBox<>();
+    private final CheckBox showAllResponsesCheck = new CheckBox("Show all requests' responses");
     private final TableView<HospitalDonorResponseView> responsesTable = new TableView<>();
     private final Button contactedBtn = new Button("Mark Contacted");
     private final Button acceptBtn = new Button("Accept");
@@ -150,8 +152,12 @@ public final class DonorCoordinationView {
         declineBtn.setOnAction(e -> updateSelectedResponseStatus(DonorResponseStatus.DECLINED));
         confirmDonationBtn.setOnAction(e -> openConfirmDonationDialog());
 
+        showAllResponsesCheck.setSelected(true);
+        showAllResponsesCheck.selectedProperty().addListener((obs, o, n) -> reloadResponses());
+
         HBox responseActions = new HBox(8,
                 new Label("Volunteer Responses:"),
+                showAllResponsesCheck,
                 UiComponents.horizontalSpacer(),
                 contactedBtn, acceptBtn, declineBtn, confirmDonationBtn
         );
@@ -249,6 +255,9 @@ public final class DonorCoordinationView {
         TableColumn<HospitalDonorResponseView, String> codeCol = new TableColumn<>("Response");
         codeCol.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().responseCode()));
 
+        TableColumn<HospitalDonorResponseView, String> reqCol = new TableColumn<>("Request");
+        reqCol.setCellValueFactory(c -> new SimpleStringProperty(c.getValue().requestCode()));
+
         TableColumn<HospitalDonorResponseView, String> donorCol = new TableColumn<>("Donor");
         donorCol.setCellValueFactory(c -> new SimpleStringProperty(
                 c.getValue().donorName() + " (" + c.getValue().donorCode() + ")"));
@@ -282,7 +291,7 @@ public final class DonorCoordinationView {
                 c.getValue().donorMessage() != null ? c.getValue().donorMessage() : "-"));
 
         responsesTable.getColumns().setAll(List.of(
-                codeCol, donorCol, groupCol, cityCol, statusCol, phoneCol, emailCol, msgCol));
+                codeCol, reqCol, donorCol, groupCol, cityCol, statusCol, phoneCol, emailCol, msgCol));
 
         responsesTable.getSelectionModel().selectedItemProperty().addListener((obs, o, selected) ->
                 updateResponseActionButtons(selected));
@@ -357,8 +366,19 @@ public final class DonorCoordinationView {
                                 .filter(r -> r.getId().equals(previousId))
                                 .findFirst()
                                 .ifPresent(requestSelector::setValue);
-                    } else if (!snapshot.requests().isEmpty()) {
-                        requestSelector.setValue(snapshot.requests().get(0));
+                    }
+                    if (requestSelector.getValue() == null && !snapshot.requests().isEmpty()) {
+                        BloodRequest preferred = snapshot.requests().stream()
+                                .filter(r -> "REQ-DEMO-0002".equals(r.getRequestCode()))
+                                .findFirst()
+                                .orElseGet(() -> snapshot.requests().stream()
+                                        .filter(BloodRequest::isPubliclyVisibleToDonors)
+                                        .findFirst()
+                                        .orElse(snapshot.requests().get(0)));
+                        requestSelector.setValue(preferred);
+                    }
+                    if (showAllResponsesCheck.isSelected()) {
+                        reloadResponses();
                     }
                 },
                 err -> showBanner("banner-error", UiFormatters.toUserFriendlyError(err), false)
@@ -368,20 +388,26 @@ public final class DonorCoordinationView {
     private void onRequestSelected(BloodRequest req) {
         potentialDonorsTable.getItems().clear();
         matchBannerBox.getChildren().clear();
-        if (req == null) {
-            responsesTable.getItems().clear();
-            return;
+        if (!showAllResponsesCheck.isSelected()) {
+            reloadResponses();
         }
-        loadResponsesForRequest(req.getId());
     }
 
-    private void loadResponsesForRequest(long requestId) {
+    private void reloadResponses() {
         if (!appContext.isDatabaseAvailable()) {
             return;
         }
+        boolean showAll = showAllResponsesCheck.isSelected();
+        BloodRequest selectedReq = requestSelector.getValue();
+        if (!showAll && selectedReq == null) {
+            responsesTable.getItems().clear();
+            return;
+        }
         appContext.getTaskRunner().run(
-                () -> appContext.getDonorConnectionService().getResponsesForRequest(
-                        requestId, session.getRoleLabel()),
+                () -> showAll
+                        ? appContext.getDonorConnectionService().getAllResponses(session.getRoleLabel())
+                        : appContext.getDonorConnectionService().getResponsesForRequest(
+                                selectedReq.getId(), session.getRoleLabel()),
                 list -> responsesTable.setItems(FXCollections.observableArrayList(list)),
                 err -> showBanner("banner-error", UiFormatters.toUserFriendlyError(err), false)
         );
@@ -422,7 +448,7 @@ public final class DonorCoordinationView {
                 updated -> {
                     showBanner("banner-success",
                             "Updated " + updated.getResponseCode() + " to " + updated.getStatus() + ".", false);
-                    loadResponsesForRequest(selected.requestId());
+                    reloadResponses();
                 },
                 err -> showBanner("banner-error", UiFormatters.toUserFriendlyError(err), false)
         );
@@ -469,7 +495,7 @@ public final class DonorCoordinationView {
                     showBanner("banner-success",
                             "Recorded donation " + record.getDonationCode() + " for donor "
                                     + selected.donorCode() + ".", false);
-                    loadResponsesForRequest(selected.requestId());
+                    reloadResponses();
                 },
                 err -> showBanner("banner-error", UiFormatters.toUserFriendlyError(err), false)
         ));

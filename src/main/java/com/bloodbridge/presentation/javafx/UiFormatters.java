@@ -21,6 +21,7 @@ public final class UiFormatters {
 
     private static final DateTimeFormatter DATE_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd");
     private static final DateTimeFormatter DATE_TIME_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+    private static final DateTimeFormatter LIVE_CLOCK_FMT = DateTimeFormatter.ofPattern("dd MMM yyyy  hh:mm:ss a");
 
     private UiFormatters() {
     }
@@ -31,6 +32,10 @@ public final class UiFormatters {
 
     public static String formatDateTime(LocalDateTime dateTime) {
         return dateTime != null ? DATE_TIME_FMT.format(dateTime) : "-";
+    }
+
+    public static String formatLiveClock(LocalDateTime dateTime) {
+        return dateTime != null ? LIVE_CLOCK_FMT.format(dateTime) : "-";
     }
 
     public static String formatBloodGroup(BloodGroup group) {

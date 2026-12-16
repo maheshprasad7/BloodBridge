@@ -45,7 +45,8 @@ public final class LoginView {
         title.setStyle("-fx-text-fill: #FFFFFF; -fx-font-size: 20px; -fx-font-weight: bold;");
         Label subtitle = new Label("Blood Availability Coordination System");
         subtitle.setStyle("-fx-text-fill: #94A3B8; -fx-font-size: 12px;");
-        header.getChildren().addAll(title, subtitle);
+        Label liveClockLabel = UiComponents.createLiveClockLabel("-fx-text-fill: #CBD5E1; -fx-font-size: 11px;");
+        header.getChildren().addAll(title, subtitle, liveClockLabel);
 
         VBox body = new VBox(12);
         body.setPadding(new Insets(20, 22, 22, 22));

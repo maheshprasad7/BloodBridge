@@ -80,6 +80,14 @@ public class InMemoryDonorResponseRepository implements DonorResponseRepository 
     }
 
     @Override
+    public List<DonorResponse> findAll() {
+        return responses.values().stream()
+                .sorted(Comparator.comparing(DonorResponse::getId).reversed())
+                .map(r -> copyOf(r, r.getId(), r.getCreatedAt(), r.getUpdatedAt()))
+                .toList();
+    }
+
+    @Override
     public DonorResponse update(DonorResponse response) {
         DonorResponse existing = responses.get(response.getId());
         if (existing == null) {

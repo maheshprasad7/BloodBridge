@@ -253,7 +253,34 @@ public class DonorConnectionService {
     public List<HospitalDonorResponseView> getResponsesForRequest(long requestId, String viewerRole) {
         BloodRequest request = bloodRequestRepository.findById(requestId)
                 .orElseThrow(() -> new EntityNotFoundException("Blood request not found with id=" + requestId));
+        return toHospitalDonorResponseViews(
+                donorResponseRepository.findByRequestId(requestId),
+                Map.of(request.getId(), request),
+                viewerRole
+        );
+    }
 
+    /**
+     * Returns all donor volunteer responses across all requests, applying the same role-based
+     * and consent-based contact visibility rules.
+     */
+    public List<HospitalDonorResponseView> getAllResponses(String viewerRole) {
+        Map<Long, BloodRequest> requestsById = new HashMap<>();
+        for (BloodRequest r : bloodRequestRepository.findAll()) {
+            requestsById.put(r.getId(), r);
+        }
+        return toHospitalDonorResponseViews(
+                donorResponseRepository.findAll(),
+                requestsById,
+                viewerRole
+        );
+    }
+
+    private List<HospitalDonorResponseView> toHospitalDonorResponseViews(
+            List<DonorResponse> responses,
+            Map<Long, BloodRequest> requestsById,
+            String viewerRole
+    ) {
         boolean authorizedViewer = viewerRole != null
                 && AUTHORIZED_HOSPITAL_ROLES.contains(viewerRole.trim().toUpperCase());
 
@@ -262,9 +289,10 @@ public class DonorConnectionService {
             donorsById.put(d.getId(), d);
         }
 
-        return donorResponseRepository.findByRequestId(requestId).stream()
+        return responses.stream()
                 .map(resp -> {
                     Donor donor = donorsById.get(resp.getDonorId());
+                    BloodRequest req = requestsById.get(resp.getRequestId());
                     boolean contactShared = authorizedViewer
                             && donor != null
                             && donor.isConsentToShareContact()
@@ -275,12 +303,13 @@ public class DonorConnectionService {
                     return new HospitalDonorResponseView(
                             resp.getId(),
                             resp.getResponseCode(),
-                            request.getId(),
-                            request.getRequestCode(),
+                            resp.getRequestId(),
+                            req != null ? req.getRequestCode() : "#" + resp.getRequestId(),
                             resp.getDonorId(),
                             donor != null ? donor.getDonorCode() : "-",
                             donor != null ? donor.getFullName() : "Donor #" + resp.getDonorId(),
-                            donor != null ? donor.getBloodGroup() : request.getBloodGroup(),
+                            donor != null ? donor.getBloodGroup()
+                                    : (req != null ? req.getBloodGroup() : null),
                             donor != null ? donor.getCity() : "-",
                             donor != null ? donor.getAvailabilityStatus() : null,
                             resp.getStatus(),

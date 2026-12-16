@@ -25,13 +25,14 @@ $plainPwd = $null
 try {
     $plainPwd = [System.Runtime.InteropServices.Marshal]::PtrToStringAuto($bstr)
     $env:MYSQL_PWD = $plainPwd
+    $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 
     Write-Host "1/4 Applying database/init_bloodbridge.sql and V5__donor_connection.sql to '$DatabaseName'..."
-    Get-Content -Raw "database\init_bloodbridge.sql" | & $MysqlExe -h $DbHost -P $Port -u $DbUser
+    Get-Content -Raw -Encoding UTF8 "database\init_bloodbridge.sql" | & $MysqlExe --default-character-set=utf8mb4 -h $DbHost -P $Port -u $DbUser
     if ($LASTEXITCODE -ne 0) {
         throw "Failed to execute database/init_bloodbridge.sql."
     }
-    Get-Content -Raw "database\migrations\V5__donor_connection.sql" | & $MysqlExe -h $DbHost -P $Port -u $DbUser -D $DatabaseName
+    Get-Content -Raw -Encoding UTF8 "database\migrations\V5__donor_connection.sql" | & $MysqlExe --default-character-set=utf8mb4 -h $DbHost -P $Port -u $DbUser -D $DatabaseName
     if ($LASTEXITCODE -ne 0) {
         throw "Failed to execute database/migrations/V5__donor_connection.sql."
     }
@@ -40,9 +41,13 @@ try {
         $loadSeed = Read-Host "Load synthetic demo data from database/seed_demo.sql? [Y/n]"
         if ([string]::IsNullOrWhiteSpace($loadSeed) -or $loadSeed -match '^[Yy]') {
             Write-Host "2/4 Loading synthetic demonstration data..."
-            Get-Content -Raw "database\seed_demo.sql" | & $MysqlExe -h $DbHost -P $Port -u $DbUser
+            Get-Content -Raw -Encoding UTF8 "database\seed_demo.sql" | & $MysqlExe --default-character-set=utf8mb4 -h $DbHost -P $Port -u $DbUser
             if ($LASTEXITCODE -ne 0) {
                 throw "Failed to execute database/seed_demo.sql."
+            }
+            Get-Content -Raw -Encoding UTF8 "database\seed_donor_demo.sql" | & $MysqlExe --default-character-set=utf8mb4 -h $DbHost -P $Port -u $DbUser
+            if ($LASTEXITCODE -ne 0) {
+                throw "Failed to execute database/seed_donor_demo.sql."
             }
         }
     }
@@ -76,7 +81,7 @@ UNION ALL SELECT 'audit_logs', COUNT(*) FROM audit_logs;
     }
 
     Write-Host "4/4 Writing untracked config/database.properties..."
-    $jdbcUrl = "jdbc:mysql://${DbHost}:${Port}/${DatabaseName}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC"
+    $jdbcUrl = "jdbc:mysql://${DbHost}:${Port}/${DatabaseName}?useSSL=false&allowPublicKeyRetrieval=true&connectionTimeZone=LOCAL"
     $propsContent = @"
 # Local BloodBridge MySQL configuration (git-ignored — do not commit)
 db.url=$jdbcUrl

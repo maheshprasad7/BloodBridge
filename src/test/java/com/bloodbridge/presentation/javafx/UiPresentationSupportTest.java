@@ -35,6 +35,8 @@ class UiPresentationSupportTest {
         assertEquals("2026-12-13", UiFormatters.formatDate(LocalDate.of(2026, 12, 13)));
         assertEquals("-", UiFormatters.formatDate(null));
         assertEquals("2026-12-13 09:30", UiFormatters.formatDateTime(LocalDateTime.of(2026, 12, 13, 9, 30)));
+        assertTrue(UiFormatters.formatLiveClock(LocalDateTime.of(2026, 12, 16, 9, 45, 12))
+                .contains("16 Dec 2026"));
         assertEquals("O+", UiFormatters.formatBloodGroup(BloodGroup.O_POSITIVE));
         assertEquals("Packed Red Blood Cells", UiFormatters.formatComponent(BloodComponent.PACKED_RED_CELLS));
         assertEquals("Blood Bank", UiFormatters.formatHospitalType(HospitalType.BLOOD_BANK));

@@ -295,4 +295,31 @@ class DonorConnectionServiceTest {
         assertThrows(InvalidStateTransitionException.class, () ->
                 connectionService.withdrawResponse(r1.getId(), consentingDonor.getId()));
     }
+
+    @Test
+    void getAllResponsesShowsVolunteerOffersAcrossMultipleRequestsWithoutLimit() {
+        Donor donor = donorService.registerDonor(new Donor(
+                null, "Multi Donor", BloodGroup.O_POSITIVE, "Springfield", "IL", "62701",
+                "+1-555-0601", "multi@example.com", DonorAvailabilityStatus.AVAILABLE, true, null));
+
+        BloodRequest req1 = requestService.createRequest(new BloodRequest(
+                springfieldHospital.getId(), BloodGroup.O_POSITIVE, BloodComponent.PACKED_RED_CELLS,
+                2, RequestPriority.URGENT, "Request 1", TODAY.plusDays(1).atTime(10, 0)));
+        BloodRequest req2 = requestService.createRequest(new BloodRequest(
+                springfieldHospital.getId(), BloodGroup.O_POSITIVE, BloodComponent.WHOLE_BLOOD,
+                2, RequestPriority.NORMAL, "Request 2", TODAY.plusDays(2).atTime(10, 0)));
+        BloodRequest req3 = requestService.createRequest(new BloodRequest(
+                springfieldHospital.getId(), BloodGroup.O_POSITIVE, BloodComponent.PLATELETS,
+                1, RequestPriority.EMERGENCY, "Request 3", TODAY.plusDays(1).atTime(18, 0)));
+
+        connectionService.volunteerToDonate(donor.getId(), req1.getId(), true, "Offer 1");
+        connectionService.volunteerToDonate(donor.getId(), req2.getId(), true, "Offer 2");
+        connectionService.volunteerToDonate(donor.getId(), req3.getId(), true, "Offer 3");
+
+        List<HospitalDonorResponseView> all = connectionService.getAllResponses("Coordinator");
+        assertEquals(3, all.size());
+        assertTrue(all.stream().anyMatch(v -> v.requestCode().equals(req1.getRequestCode())));
+        assertTrue(all.stream().anyMatch(v -> v.requestCode().equals(req2.getRequestCode())));
+        assertTrue(all.stream().anyMatch(v -> v.requestCode().equals(req3.getRequestCode())));
+    }
 }

@@ -211,21 +211,23 @@ public final class HospitalsView {
         grid.setVgap(10);
         grid.setPadding(new Insets(16));
 
+        String demoTag = String.format("%04d", Math.abs(System.currentTimeMillis() % 10000));
         TextField codeField = new TextField(editing ? existing.getHospitalCode() : "");
         codeField.setPromptText("Optional (auto-generated if blank)");
         codeField.setDisable(editing);
 
-        TextField nameField = new TextField(editing ? existing.getName() : "");
+        TextField nameField = new TextField(editing ? existing.getName() : "Demo Hospital Branch " + demoTag);
         ComboBox<HospitalType> typeBox = new ComboBox<>(FXCollections.observableArrayList(HospitalType.values()));
         typeBox.setValue(editing ? existing.getHospitalType() : HospitalType.HOSPITAL);
         typeBox.setMaxWidth(Double.MAX_VALUE);
 
-        TextField addressField = new TextField(editing ? existing.getAddress() : "");
-        TextField cityField = new TextField(editing ? existing.getCity() : "");
-        TextField stateField = new TextField(editing ? existing.getState() : "");
-        TextField postalField = new TextField(editing ? existing.getPostalCode() : "");
-        TextField phoneField = new TextField(editing ? existing.getContactNumber() : "");
-        TextField emailField = new TextField(editing ? existing.getEmail() : "");
+        TextField addressField = new TextField(editing ? existing.getAddress() : "100 Academic Demo Road");
+        TextField cityField = new TextField(editing ? existing.getCity() : "Mysuru");
+        TextField stateField = new TextField(editing ? existing.getState() : "Karnataka");
+        TextField postalField = new TextField(editing ? existing.getPostalCode() : "570001");
+        TextField phoneField = new TextField(editing ? existing.getContactNumber() : "+91-000-001" + demoTag);
+        TextField emailField = new TextField(
+                editing ? existing.getEmail() : "demo." + demoTag + "@placeholder.bloodbridge.invalid");
 
         Label errorLabel = new Label();
         errorLabel.setStyle("-fx-text-fill: #B91C1C; -fx-font-size: 12px;");

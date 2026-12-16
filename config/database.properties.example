@@ -7,7 +7,7 @@
 #
 # Never commit real database passwords to version control.
 
-db.url=jdbc:mysql://localhost:3306/bloodbridge?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+db.url=jdbc:mysql://localhost:3306/bloodbridge?useSSL=false&allowPublicKeyRetrieval=true&connectionTimeZone=LOCAL
 db.username=bloodbridge_user
 db.password=CHANGE_ME_LOCAL_DEV_ONLY
 db.connectTimeoutSeconds=5

@@ -314,7 +314,8 @@ public final class InventoryView {
         grid.setVgap(10);
         grid.setPadding(new Insets(16));
 
-        TextField unitIdField = new TextField();
+        String unitTag = String.format("%04d", Math.abs(System.currentTimeMillis() % 10000));
+        TextField unitIdField = new TextField("BB-UNIT-2026-" + unitTag);
         unitIdField.setPromptText("e.g. BB-UNIT-2026-0101");
 
         ComboBox<Hospital> hospitalBox = new ComboBox<>(FXCollections.observableArrayList(activeHospitals));
